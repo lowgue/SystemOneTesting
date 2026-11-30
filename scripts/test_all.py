@@ -253,7 +253,7 @@ def write_model_config(path: Path, entry: dict) -> None:
 
 def resolve_contract_path(args: argparse.Namespace, entry: dict) -> Path:
     """Return the contract that declares the requested question plan."""
-    if getattr(args, "questions_per_request", None) in {8, 16}:
+    if getattr(args, "questions_per_request", None) in {2, 4, 8, 16}:
         return (
             ROOT
             / "benchmarks"

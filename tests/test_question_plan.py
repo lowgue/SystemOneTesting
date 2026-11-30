@@ -2,12 +2,20 @@
 
 from __future__ import annotations
 
+import importlib.util
 from types import SimpleNamespace
 from unittest import TestCase
 
 from vision_bench.core import ROOT, load_json, validate_manifest
 from vision_bench.protocols import item_contract, validate_question_plan
 from vision_bench.runner import _frozen_configuration
+
+
+_SPEC = importlib.util.spec_from_file_location(
+    "test_all", ROOT / "scripts" / "test_all.py"
+)
+test_all = importlib.util.module_from_spec(_SPEC)
+_SPEC.loader.exec_module(test_all)
 
 
 class QuestionPlanTests(TestCase):
@@ -107,3 +115,19 @@ class QuestionPlanTests(TestCase):
             args, specs, self.complexity, {"items": []}, [self.item]
         )
         self.assertEqual(frozen["questions_per_request"], 8)
+
+    def test_every_explicit_plan_uses_the_declaring_contract(self) -> None:
+        """Plans 2 and 4 also need the contract that declares their question sets."""
+        entry = {"contract": "description_ollama_v1.json"}
+        for plan in (2, 4, 8, 16):
+            with self.subTest(plan=plan):
+                args = SimpleNamespace(questions_per_request=plan)
+                resolved = test_all.resolve_contract_path(args, entry)
+                self.assertEqual(
+                    resolved.name, "description_ollama_complexity_v1.json"
+                )
+        default_args = SimpleNamespace(questions_per_request=None)
+        self.assertEqual(
+            test_all.resolve_contract_path(default_args, entry).name,
+            "description_ollama_v1.json",
+        )

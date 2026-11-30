@@ -324,7 +324,7 @@ Para descobrir quanto o tempo de execução cresce com o tamanho do prompt, use 
 | 8 | as 4 atuais + `view_angle`, `scene`, `weather`, `lighting` |
 | 16 | as 8 anteriores + `condition`, `orientation`, `roof`, `windows`, `wheels`, `headlights`, `grille`, `occupants` |
 
-Os planos 8 e 16 usam `benchmarks/contracts/description_ollama_complexity_v1.json`, que contém 12 perguntas reais adicionais com critérios próprios. Eles não têm gabarito nas 22 imagens: sirvem para medir latência, vazão, uso de GPU e estabilidade do formato, não acurácia. O plano 2 também é parcial e não produz acurácia completa; o plano 4 é o único comparável à rodada padrão.
+Todos os planos explícitos (2, 4, 8 e 16) usam `benchmarks/contracts/description_ollama_complexity_v1.json`, que declara os quatro planos e contém 12 perguntas reais adicionais com critérios próprios. O plano 4 reproduz exatamente as perguntas da configuração atual, mas com hash de contrato próprio; por isso não é agrupado com a rodada padrão. Os planos 2, 8 e 16 não têm gabarito completo nas 22 imagens: servem para medir latência, vazão, uso de GPU e estabilidade do formato, não acurácia.
 
 Varredura completa em sequência:
 
