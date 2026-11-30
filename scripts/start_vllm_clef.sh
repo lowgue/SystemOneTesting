@@ -38,9 +38,9 @@ echo "Servidor vLLM externo: $MODEL em http://$HOST:$PORT/v1/systemone" >&2
 exec "$VLLM_ENV/bin/vllm" serve "$MODEL" \
   --host "$HOST" \
   --port "$PORT" \
-  --max-model-len 4096 \
-  --max-num-seqs 32 \
-  --gpu-memory-utilization 0.9 \
+  --max-model-len "${VLLM_MAX_MODEL_LEN:-4096}" \
+  --max-num-seqs "${VLLM_MAX_NUM_SEQS:-32}" \
+  --gpu-memory-utilization "${VLLM_GPU_MEMORY_UTILIZATION:-0.9}" \
   --kv-cache-dtype fp8 \
   --enable-prefix-caching \
   --enable-per-request-metrics \

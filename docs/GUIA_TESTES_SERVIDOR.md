@@ -324,7 +324,7 @@ Para descobrir quanto o tempo de execução cresce com o tamanho do prompt, use 
 | 8 | as 4 atuais + `view_angle`, `scene`, `weather`, `lighting` |
 | 16 | as 8 anteriores + `condition`, `orientation`, `roof`, `windows`, `wheels`, `headlights`, `grille`, `occupants` |
 
-Todos os planos explícitos (2, 4, 8 e 16) usam `benchmarks/contracts/description_ollama_complexity_v1.json`, que declara os quatro planos e contém 12 perguntas reais adicionais com critérios próprios. O plano 4 reproduz exatamente as perguntas da configuração atual, mas com hash de contrato próprio; por isso não é agrupado com a rodada padrão. Os planos 2, 8 e 16 não têm gabarito completo nas 22 imagens: servem para medir latência, vazão, uso de GPU e estabilidade do formato, não acurácia. A curva medida e a recomendação de plano estão em [RESULTADOS_COMPLEXIDADE.md](RESULTADOS_COMPLEXIDADE.md).
+Todos os planos explícitos (2, 4, 8 e 16) usam `benchmarks/contracts/description_ollama_complexity_v1.json`, que declara os quatro planos e contém 12 perguntas reais adicionais com critérios próprios. O plano 4 reproduz exatamente as perguntas da configuração atual, mas com hash de contrato próprio; por isso não é agrupado com a rodada padrão. Os planos 2, 8 e 16 não têm gabarito completo nas 22 imagens: servem para medir latência, vazão, uso de GPU e estabilidade do formato, não acurácia. A curva medida e a recomendação de plano estão em [RESULTADOS_COMPLEXIDADE.md](RESULTADOS_COMPLEXIDADE.md). Para encontrar o melhor ponto de concorrência com o servidor aquecido, use `scripts/run_concurrency_sweep.sh`.
 
 Varredura completa em sequência:
 

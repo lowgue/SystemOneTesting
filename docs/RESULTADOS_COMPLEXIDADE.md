@@ -81,6 +81,20 @@ Para comparar **latência de um request isolado**, repita o plano 4 com concorr�
   --questions-per-request 4
 ```
 
+## Como aumentar vazão e reduzir latência
+
+Vazão e latência não melhoram juntas só com mais concorrência: com 12 requests em voo a GPU já está a 93,5% e a VRAM em ~20,9 GiB. Para melhorar as duas é preciso **reduzir o trabalho por request** ou **liberar mais slots de KV cache**. Ordem recomendada:
+
+1. **Reduzir o prompt.** O plano 2 já entrega 5,26 req/s e 2,365 s. Se os 4 atributos forem obrigatórios, compactar a taxonomia de `make` (49 opções no contrato atual) reduz os ~1.164 tokens de entrada. Meça acurácia antes de adotar, pois muda o contrato.
+2. **Varrer a concorrência.** O `auto` escolheu ~12 requests. Teste 1, 2, 4, 8, 12, 16 e 20 com `scripts/run_concurrency_sweep.sh`. Fique no maior valor em que o p95 ainda atende seu limite; se o p95 subir sem ganho de vazão, volte um nível.
+3. **Liberar KV cache.** O servidor aceita `VLLM_MAX_MODEL_LEN` e `VLLM_GPU_MEMORY_UTILIZATION` por variável de ambiente. Como a entrada medida é ~1.164 tokens, `VLLM_MAX_MODEL_LEN=2048` costuma ser suficiente e libera memória; subir a utilização de 0,9 para 0,93 também ajuda, mas aumenta risco de OOM. Reinicie o servidor e meça de novo:
+   ```bash
+   VLLM_MAX_MODEL_LEN=2048 VLLM_GPU_MEMORY_UTILIZATION=0.93 scripts/start_vllm_clef.sh
+   ```
+4. **Quantização de pesos.** O servidor está em BF16 + KV FP8. Uma quantização FP8/AWQ dos pesos reduz largura de banda e pode permitir mais seqs, mas exige validar as respostas com `scripts/smoke_compare.py` antes de trocar o baseline.
+
+Regra prática: se o objetivo é **vazão**, prefira plano 2 ou 4 com concorrência alta; se é **latência individual**, use `--concurrency 1` ou `2` e aceite menos req/s.
+
 ## Como reproduzir
 
 ```bash
