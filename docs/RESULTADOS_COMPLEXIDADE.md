@@ -13,6 +13,10 @@ Os relatórios completos ficam em `/models/SystemOneTests/SystemOneTesting/chart
 | 8 | 5,474 s | 5,292 s | 9,997 s | 2,177 req/s | 1,378 | 98,1% | ~20,9 GiB |
 | 16 | 8,537 s | 8,449 s | 15,649 s | 1,391 req/s | 2,156 | 95,9% | ~20,9 GiB |
 
+### Como ler as colunas de recursos
+
+A coluna `CPU média (%)` do README não é uso de RAM: é `(CPU segundos / tempo decorrido) × 100` dos processos do **cliente Python**, portanto `51,4%` significa ~0,5 core, não metade da memória. A RAM do cliente é `RSS`, com pico de **251 MiB**. A memória relevante para o modelo é a **VRAM do servidor vLLM**, de **~20,9 GiB**, e a utilização dos SMs é a `GPU média`, de **93,5%**. O campo `resource_scope: client_batch_shared` indica justamente que CPU/RSS não medem o processo remoto. Se `htop` no servidor mostrar ~50% de RAM do sistema, isso inclui cache de página e outros processos; o modelo está na GPU e não é esse número que limita a execução.
+
 A **latência média é por request**, e cada request contém **1 imagem + 4 perguntas**. Ela não é o tempo para processar as 22 imagens. A coluna `s/imagem` é `measured_s / 22`, isto é, o tempo de parede por imagem **considerando as 3 repetições**. Como a vazão é 3,159 req/s, uma passada única pelas 22 imagens (22 requests) leva ~6,97 s; as 66 requests medidas levaram 20,89 s. A concorrência efetiva foi de ~12,2 requests simultâneos, então o tempo de parede por request foi ~0,317 s.
 
 O p50 do plano 2 não foi incluído no resumo coletado; as demais métricas vieram diretamente de `metrics.json`.
