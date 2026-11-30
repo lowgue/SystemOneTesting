@@ -14,31 +14,62 @@ python3.12 scripts/setup_benchmark.py --backend cpu   # ou --backend http (somen
 
 Rápido em Linux/macOS: `./scripts/setup_quick.sh` (instala e baixa os modelos por padrão). Windows: `./scripts/setup_quick.ps1`. Veja [QUICK_START_MODELS.md](docs/QUICK_START_MODELS.md).
 
-## Testar e gerar gráficos
+## Suíte automatizada (sem GPU)
 
-Depois de clonar o repositório, rode um comando para criar `.venv`, instalar as dependências leves dos testes, executar a suíte inteira e gerar relatórios para todas as execuções completas encontradas em `.artifacts/runs/`:
+Cria `.venv`, instala as dependências leves e executa todos os testes unitários. Não baixa pesos nem faz inferência:
 
 ```bash
 python3 scripts/test_all.py
 ```
 
-No Windows, use `py -3.12 scripts/test_all.py`. Os relatórios e gráficos científicos de acurácia, latência, RAM e GPU ficam em `charts/reports/AAAAmmdd-HHMMSS/`, com os dados CSV/JSON correspondentes. O script não baixa pesos nem executa inferência. Para gerar gráficos a partir de execuções específicas:
+No Windows use `py -3.12 scripts/test_all.py`. Se o `.venv` já existe, adicione `--no-install`. Para rodar só os testes sem gerar relatórios:
+
+```bash
+.venv/bin/python -m unittest discover -s tests -v
+```
+
+## Iniciar o servidor vLLM (Clef)
+
+Num terminal dedicado, deixe o servidor rodando. Ele carrega os pesos uma vez e fica ativo entre rodadas:
+
+```bash
+export VLLM_ENV=/models/venvs/systemone-vllm-cu130
+cd /models/SystemOneTests/SystemOneTesting
+scripts/start_vllm_clef.sh
+```
+
+Aguarde a mensagem `Application startup complete.` antes de rodar os benchmarks. Para confirmar que o servidor responde:
+
+```bash
+curl -s http://127.0.0.1:8000/v1/models
+```
+
+O setup completo do servidor (instalação do vLLM, caches, pré-requisitos) está em [docs/GUIA_TESTES_SERVIDOR.md](docs/GUIA_TESTES_SERVIDOR.md).
+
+## Benchmarks com GPU
+
+Abra um segundo terminal. Exporte a URL do servidor e chame `test_all.py`:
+
+```bash
+export VLLM_SYSTEMONE_URL=http://127.0.0.1:8000/v1/systemone
+cd /models/SystemOneTests/SystemOneTesting
+```
+
+| Teste | Comando |
+|---|---|
+| Benchmark padrão (3 repetições) | `.venv/bin/python scripts/test_all.py --gpu --no-install --external-model clef-flash-vllm` |
+| Imagens menores e comprimidas | `.venv/bin/python scripts/test_all.py --gpu --no-install --external-model clef-flash-vllm --image-size 100x100 --image-quality 50` |
+| Varredura de perguntas (2/4/8/16) | `scripts/run_question_complexity.sh` |
+| Varredura de concorrência | `scripts/run_concurrency_sweep.sh` |
+| Só a suíte, sem inferência | `.venv/bin/python scripts/test_all.py --gpu --no-install --skip-benchmark` |
+
+`--image-size LxA` força resolução exata antes do request; `--image-quality 1..95` comprime a imagem como JPEG em vez de PNG. Ambos são gravados em `frozen_config.json` e bloqueiam `--resume` se mudarem. Os resultados ficam em `.artifacts/runs/` e os relatórios em `charts/reports/`.
+
+Para gerar relatórios de execuções já concluídas:
 
 ```bash
 .venv/bin/python scripts/report_runs.py .artifacts/runs/minha-execucao
 ```
-
-Se as dependências já estiverem instaladas em `.venv`, use `python3 scripts/test_all.py --no-install`.
-
-### Computador com GPU NVIDIA (ex.: RTX 3090)
-
-Com driver NVIDIA instalado e `nvidia-smi` funcionando, rode:
-
-```bash
-python3 scripts/test_all.py --gpu
-```
-
-No Linux, use `python3.12 scripts/test_all.py --gpu`. Esse fluxo executa a suíte e mede os quatro modelos de `benchmarks/configs/vllm-models.json` pelo vLLM, um por vez. No fluxo gerenciado, `--concurrency auto` calcula o maior batch seguro a partir da VRAM livre, com teto de 64. Para Clef, o fluxo recomendado é manter um servidor aquecido com `scripts/start_vllm_clef.sh` e rodar `python3.12 scripts/test_all.py --gpu --external-model clef-flash-vllm --external-url http://127.0.0.1:8000/v1/systemone`: o auto passa a usar `--max-num-seqs 32` e as métricas reais de KV cache do vLLM, sem pagar startup por repetição. Use `--concurrency 8` ou `--max-concurrency` para ajustar. Instale o vLLM 0.34 com CUDA 13.0 em `/models/venvs/systemone-vllm-cu130` (driver Linux `>= 580.65.06`) conforme `docs/GUIA_TESTES_SERVIDOR.md`. O script salva resultados em `.artifacts/runs/` e `charts/reports/`, incluindo gráficos agregados dos modelos comparáveis e colunas de CPU/GPU por lote. O servidor vLLM requer Linux. Para acrescentar um baseline serial de BLIP/Laya/D1 em processo, use `--include-local-benchmarks`. Para medir o custo do prompt por número de perguntas, use `--questions-per-request 2|4|8|16` ou `scripts/run_question_complexity.sh`.
 
 ## Uso
 
