@@ -405,6 +405,7 @@ O primeiro setup precisa obter Python/`uv`, pacotes Python e o snapshot `Cloudfl
 | `No virtual environment ... .venv` ou `No module named encodings` | Não reaproveite/copiei `.venv` de outro Python ou computador. Rode `scripts/test_all.py` sem `--no-install` para o script criar um ambiente válido. |
 | PyTorch diz que CUDA não está disponível | Rode `nvidia-smi` e o teste Python do ambiente vLLM da seção 2.5. O driver precisa funcionar antes da instalação do vLLM. |
 | Erro de memória CUDA ou aviso de GPU ocupada | Rode `nvidia-smi --query-compute-apps=pid,used_memory,process_name --format=csv`; pare o serviço ocupante (por exemplo, `sudo systemctl stop ollama` ou `ollama stop <modelo>`) e reduza o batch com `--concurrency 8` ou `--max-concurrency 16`. |
+| `OutOfMemoryError` em `encoder_runner.py`/`profile_encoder_cache` | Outro processo estava usando a GPU durante o profiling. `scripts/start_vllm_clef.sh` agora aborta antes do start e mostra os PIDs ocupantes. Encerre-os e reinicie; não aumente `--gpu-memory-utilization`. |
 | O primeiro start do vLLM não termina | Aguarde o download/carregamento inicial; confira `.artifacts/runs/gpu-*/<id>-vllm.log` e o espaço em `/models`. |
 | Um modelo customizado não inicia no vLLM | Confira o log dele; arquiteturas sem chat multimodal compatível exigem o baseline serial (`--include-local-benchmarks`). |
 | `/v1/models` responde `Not Found` | A porta consultada pode pertencer a outro serviço. No fluxo recomendado, deixe `test_all.py` escolher a porta e iniciar o vLLM. |

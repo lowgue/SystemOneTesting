@@ -18,6 +18,18 @@ export PYTHON312="${PYTHON312:-$(uv python find 3.12)}"
   exit 2
 }
 
+export PYTORCH_CUDA_ALLOC_CONF="${PYTORCH_CUDA_ALLOC_CONF:-expandable_segments:True}"
+
+if command -v nvidia-smi >/dev/null 2>&1; then
+  gpu_processes="$(nvidia-smi --query-compute-apps=pid,used_memory,process_name --format=csv,noheader 2>/dev/null || true)"
+  if [[ -n "$gpu_processes" ]]; then
+    echo "ERRO: já existem processos usando a GPU antes de iniciar o vLLM:" >&2
+    echo "$gpu_processes" >&2
+    echo "Encerre-os e tente novamente. Exemplos: 'sudo systemctl stop ollama', 'ollama stop <modelo>' ou 'pkill -f \"vllm serve\"'." >&2
+    exit 3
+  fi
+fi
+
 HOST="${VLLM_HOST:-127.0.0.1}"
 PORT="${VLLM_PORT:-8000}"
 MODEL="${VLLM_MODEL:-Cloudflare/clef-flash}"
