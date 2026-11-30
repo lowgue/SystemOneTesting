@@ -139,9 +139,9 @@ export HF_HOME=/models/cache/huggingface
 
 Repita os `export` após cada nova sessão SSH. Para torná-los permanentes, adicione essas quatro linhas ao `~/.bashrc` do usuário que executará os testes.
 
-### 2.5. Criar ambiente dedicado do vLLM com CUDA 12.9
+### 2.5. Criar ambiente dedicado do vLLM com CUDA 13.0
 
-O vLLM fica separado do ambiente do projeto. Isso evita conflito entre as dependências do servidor e as dos relatórios. O wheel oficial da release `v0.34.0` é `manylinux_2_28_x86_64` e traz binaries CUDA **12.9**; ele não é específico por distro Ubuntu. Confirme antes que o driver Linux é `>= 575.51.03`, requisito do CUDA 12.9:
+O vLLM fica separado do ambiente do projeto. Isso evita conflito entre as dependências do servidor e as dos relatórios. As release notes da `v0.34.0` definem CUDA **13.0** e PyTorch **2.14.0** como combinação oficial. Confirme antes que o driver Linux é `>= 580.65.06`, requisito do CUDA 13.0:
 
 ```bash
 nvidia-smi --query-gpu=driver_version,name,compute_cap --format=csv
@@ -150,15 +150,13 @@ nvidia-smi --query-gpu=driver_version,name,compute_cap --format=csv
 Crie um ambiente novo e preserve o antigo como fallback:
 
 ```bash
-export VLLM_ENV=/models/venvs/systemone-vllm-cu129
+export VLLM_ENV=/models/venvs/systemone-vllm-cu130
 uv venv --python "$PYTHON312" --seed "$VLLM_ENV"
-uv pip install --python "$VLLM_ENV/bin/python" \
-  "https://github.com/vllm-project/vllm/releases/download/v0.34.0/vllm-0.34.0-cp38-abi3-manylinux_2_28_x86_64.whl" \
-  --extra-index-url https://download.pytorch.org/whl/cu129
+uv pip install --python "$VLLM_ENV/bin/python" vllm==0.34.0 --torch-backend=auto
 "$VLLM_ENV/bin/vllm" download-kernels
 ```
 
-O comando acima fixa a versão `0.34.0` e o backend `cu129`. Não use sufixo `+cu129`: a release `v0.34.0` **não publica** esse asset, e a URL termina em `404`. Se preferir deixar o `uv` escolher o backend a partir do driver, use `uv pip install --python "$VLLM_ENV/bin/python" --upgrade vllm --torch-backend=auto`. Para RTX 3090, a GPU reporta compute capability `(8, 6)`, coberta pelo wheel.
+`--torch-backend=auto` deixa o `uv` escolher o índice PyTorch correto a partir do driver; para fixar explicitamente, use `--torch-backend=cu130`. Não instale pelo URL do release com `--extra-index-url`: o `torch==2.14.0` exigido pelo vLLM 0.34.0 não é resolvido nesse caminho e o `uv` falha com `No solution found`. Para RTX 3090, a GPU reporta compute capability `(8, 6)`, coberta pelo wheel.
 
 Valide que o PyTorch desse ambiente enxerga a GPU:
 
@@ -228,7 +226,7 @@ Para evitar o custo de inicialização a cada rodada, mantenha um único vLLM de
 No primeiro terminal, deixe o servidor rodando:
 
 ```bash
-export VLLM_ENV=/models/venvs/systemone-vllm-cu129
+export VLLM_ENV=/models/venvs/systemone-vllm-cu130
 cd /models/SystemOneTests/SystemOneTesting
 scripts/start_vllm_clef.sh
 ```
@@ -236,7 +234,7 @@ scripts/start_vllm_clef.sh
 No segundo terminal, aponte o benchmark para ele:
 
 ```bash
-export VLLM_ENV=/models/venvs/systemone-vllm-cu129
+export VLLM_ENV=/models/venvs/systemone-vllm-cu130
 export PYTHON312="$(uv python find 3.12)"
 cd /models/SystemOneTests/SystemOneTesting
 "$PYTHON312" scripts/test_all.py --gpu --no-install --repetitions 3 \
@@ -330,7 +328,7 @@ Esses comandos exigem BLIP/PyTorch e o submódulo Laya. O modo `--include-local-
 ```bash
 git submodule update --init --recursive
 .venv/bin/python -m pip install torch torchvision \
-  --index-url https://download.pytorch.org/whl/cu129
+  --index-url https://download.pytorch.org/whl/cu130
 .venv/bin/python -m pip install \
   -r requirements/models.txt \
   -e . -e ./models/laya/laya_vision
@@ -410,7 +408,7 @@ O primeiro setup precisa obter Python/`uv`, pacotes Python e o snapshot `Cloudfl
 | O primeiro start do vLLM não termina | Aguarde o download/carregamento inicial; confira `.artifacts/runs/gpu-*/<id>-vllm.log` e o espaço em `/models`. |
 | Um modelo customizado não inicia no vLLM | Confira o log dele; arquiteturas sem chat multimodal compatível exigem o baseline serial (`--include-local-benchmarks`). |
 | `/v1/models` responde `Not Found` | A porta consultada pode pertencer a outro serviço. No fluxo recomendado, deixe `test_all.py` escolher a porta e iniciar o vLLM. |
-| Benchmark não encontra vLLM | Passe `--vllm-executable /models/venvs/systemone-vllm-cu129/bin/vllm` e confira se o arquivo existe. No modo externo, use `--external-model` e `--external-url`; o executável não é necessário. |
-| `404` ao baixar `vllm-0.34.0+cu128...whl` | Esse asset não existe na release 0.34.0. Use a URL sem sufixo (`vllm-0.34.0-cp38-abi3-manylinux_2_28_x86_64.whl`) com `--extra-index-url https://download.pytorch.org/whl/cu129`. Se o driver for anterior a 575.51.03, não use CUDA 12.9. |
+| Benchmark não encontra vLLM | Passe `--vllm-executable /models/venvs/systemone-vllm-cu130/bin/vllm` e confira se o arquivo existe. No modo externo, use `--external-model` e `--external-url`; o executável não é necessário. |
+| `404` ou `No solution found` ao instalar vLLM | Não use URL de release com índice CUDA explícito. Instale `vllm==0.34.0 --torch-backend=auto`, que resolve `torch==2.14.0` no índice correto. Se o driver for anterior a 580.65.06, a combinação CUDA 13.0 não é suportada. |
 | `auto` escolhe poucas imagens com servidor externo | Confira `curl -s http://127.0.0.1:8000/metrics | grep -E 'num_requests_running|kv_cache_usage_perc'`. Se o servidor estiver ocioso, o auto usa `--max-num-seqs 32` do manifesto; com pressão real, reduz e reserva uma slot. |
 | Quer usar Q8_0 no vLLM | Não: Q8_0 é GGUF de llama.cpp/Ollama. No vLLM 0.34, use BF16 oficial com `--kv-cache-dtype fp8` e valide answers/logprobs com `scripts/smoke_compare.py`. |

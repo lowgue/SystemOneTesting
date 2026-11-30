@@ -346,8 +346,8 @@ def main() -> int:
     )
     parser.add_argument(
         "--torch-index-url",
-        default="https://download.pytorch.org/whl/cu129",
-        help="Índice do PyTorch CUDA para --include-local-benchmarks (padrão: cu129).",
+        default="https://download.pytorch.org/whl/cu130",
+        help="Índice do PyTorch CUDA para --include-local-benchmarks (padrão: cu130).",
     )
     parser.add_argument(
         "--repetitions",
