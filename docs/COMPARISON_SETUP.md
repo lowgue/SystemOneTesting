@@ -40,6 +40,8 @@ O setup cria/reutiliza `.venv` e instala o projeto. Não baixa pesos nem inicia 
 
 Para GPU, o fluxo padrão `python3.12 scripts/test_all.py --gpu` roda a suíte e mede o conjunto de imagens com os quatro modelos de `benchmarks/configs/vllm-models.json` servidos pelo vLLM. No fluxo gerenciado, o batch é dimensionado por `--concurrency auto` a partir da VRAM livre, com teto padrão de 64 requisições. Para Clef, o fluxo recomendado é um servidor externo aquecido: o auto passa a usar `--max-num-seqs 32` e as métricas reais de KV cache (`kv_cache_usage_perc` e `num_requests_running`), evitando o custo de startup a cada rodada. Os demais modelos continuam servidos um de cada vez na mesma GPU. Para acrescentar um baseline serial em processo de BLIP/Laya/D1, use `--include-local-benchmarks`.
 
+Para medir a complexidade em relação ao número de perguntas, `--questions-per-request` força planos de 2, 4, 8 ou 16 perguntas por request. Os planos são declarados em `benchmarks/contracts/description_ollama_complexity_v1.json`: 2 usa `color`+`body`; 4 reproduz o contrato atual; 8 e 16 acrescentam perguntas reais de cena, ângulo, iluminação, condição, rodas, grade e ocupantes. Apenas o plano 4 tem gabarito completo; os demais medem latência, vazão e uso de GPU, não acurácia. `scripts/run_question_complexity.sh` executa os quatro planos em sequência com o servidor aquecido.
+
 Instale o vLLM 0.34 com CUDA 13.0 em um ambiente separado; as release notes da `v0.34.0` definem PyTorch 2.14.0 como combinação oficial, e o vLLM oferece o endpoint System One usado pelo Clef. O CUDA 13.0 exige driver Linux `>= 580.65.06`:
 
 ```bash

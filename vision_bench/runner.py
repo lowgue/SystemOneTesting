@@ -33,7 +33,12 @@ from .core import (
     write_json,
 )
 from .gpu import resolve_concurrency
-from .protocols import describe, item_contract, output_diagnostics
+from .protocols import (
+    describe,
+    item_contract,
+    output_diagnostics,
+    validate_question_plan,
+)
 from .runtime import resolve_device, resolve_thread_count
 
 
@@ -395,11 +400,13 @@ def server_metadata(spec):
 
 
 def _validate_run_arguments(args):
-    """Reject invalid repetition, thread, and item-limit settings."""
+    """Reject invalid repetition, thread, item-limit, and question-plan settings."""
     if args.repetitions < 1 or args.threads < 1:
         raise ValueError('threads and repetitions must be positive')
     if args.limit is not None and args.limit < 1:
         raise ValueError('limit must be positive')
+    if args.questions_per_request not in {None, 2, 4, 8, 16}:
+        raise ValueError('questions_per_request must be 2, 4, 8, or 16')
     args.concurrency = resolve_concurrency(args.concurrency)
 
 
@@ -408,13 +415,14 @@ def _items_for_run(manifest, limit):
     return manifest['items'][:limit] if limit else manifest['items']
 
 
-def _dry_run_result(specs, items, repetitions):
+def _dry_run_result(specs, items, repetitions, questions_per_request=None):
     """Summarize the planned requests without loading models or sending inference."""
     return dict(
         status='validated-no-inference',
         models=[spec['id'] for spec in specs],
         events=len(items),
         requests=len(items) * len(specs) * repetitions,
+        questions_per_request=questions_per_request,
         domains=sorted({item['domain'] for item in items}),
         note=(
             'No weights loaded and no HTTP inference sent. Runtime protocol '
@@ -473,6 +481,7 @@ def _frozen_configuration(args, specs, contract, manifest, items):
         manifest=manifest,
         item_ids=[item['id'] for item in items],
         repetitions=args.repetitions,
+        questions_per_request=args.questions_per_request,
         concurrency=args.concurrency,
         threads=args.threads,
         device=args.device,
@@ -529,7 +538,7 @@ def _create_output_directory(output_path, resume, frozen, identity):
 
 
 def _write_run_metadata(output_directory, identity, machine_id, environment_data,
-                        contract, manifest, items, specs):
+                        contract, manifest, items, specs, questions_per_request=None):
     """Write the immutable run identity, hardware snapshot, and dataset hashes."""
     dataset_fields = {
         'id',
@@ -554,6 +563,7 @@ def _write_run_metadata(output_directory, identity, machine_id, environment_data
             hardware=environment_data,
             contract_hash=fingerprint(contract),
             dataset_hash=dataset_hash,
+            questions_per_request=questions_per_request,
             label_status=manifest.get(
                 'label_status', 'exploratory_unadjudicated'
             ),
@@ -612,7 +622,9 @@ def _ordered_specs(specs, block):
     return ordered
 
 
-def _warm_up_adapter(adapter, spec, contract, data_root, items, max_edge):
+def _warm_up_adapter(
+    adapter, spec, contract, data_root, items, max_edge, questions_per_request=None
+):
     """Warm each adapter once per domain and record domains whose warm-up failed."""
     warmup_errors = []
     domains = sorted({item['domain'] for item in items})
@@ -622,7 +634,7 @@ def _warm_up_adapter(adapter, spec, contract, data_root, items, max_edge):
             image_path = resolve_image(data_root, item['rel_path'])
             with Image.open(image_path) as source:
                 image = source.convert('RGB')
-            adapter.contract = item_contract(contract, item)
+            adapter.contract = item_contract(contract, item, questions_per_request)
             image.thumbnail((max_edge, max_edge))
             adapter.predict(image, domain)
             adapter.synchronize()
@@ -792,7 +804,13 @@ def _run_model_block(
             load_seconds = time.perf_counter() - load_start
             warmup_start = time.perf_counter()
             warmup_errors = _warm_up_adapter(
-                adapter, spec, contract, args.data_root, items, args.max_edge
+                adapter,
+                spec,
+                contract,
+                args.data_root,
+                items,
+                args.max_edge,
+                args.questions_per_request,
             )
             _append_jsonl(
                 output_directory,
@@ -840,7 +858,7 @@ def _run_model_block(
                                     adapter,
                                     spec,
                                     item,
-                                    item_contract(contract, item),
+                                    item_contract(contract, item, args.questions_per_request),
                                     args,
                                     specs,
                                     block,
@@ -861,7 +879,7 @@ def _run_model_block(
                                 adapter,
                                 spec,
                                 item,
-                                item_contract(contract, item),
+                                item_contract(contract, item, args.questions_per_request),
                                 args,
                                 specs,
                                 block,
@@ -950,8 +968,12 @@ def run(args):
 
     _validate_run_arguments(args)
     items = _items_for_run(manifest, args.limit)
+    for domain in {item['domain'] for item in items}:
+        validate_question_plan(contract, args.questions_per_request, domain)
     if args.dry_run:
-        return _dry_run_result(specs, items, args.repetitions)
+        return _dry_run_result(
+            specs, items, args.repetitions, args.questions_per_request
+        )
 
     _enable_offline_mode(args.offline)
     machine_id, current_environment, frozen = _frozen_configuration(
@@ -971,6 +993,7 @@ def run(args):
             manifest,
             items,
             specs,
+            args.questions_per_request,
         )
 
     completed_requests, measured_errors = _load_existing_results(output_directory)

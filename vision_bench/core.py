@@ -70,12 +70,18 @@ def _validate_annotations(item: dict[str, Any], domain: dict[str, Any]) -> None:
             raise ValueError(f"Invalid annotation label: {item['id']}")
 
 
-def _validate_expected(item: dict[str, Any], domain: dict[str, Any]) -> None:
-    """Validate a complete expected-answer map when the manifest provides one."""
+def _validate_expected(
+    item: dict[str, Any], domain: dict[str, Any], allow_partial: bool = False
+) -> None:
+    """Validate expected labels, allowing subsets for question-plan contracts."""
     expected = item.get("expected")
     if expected is not None:
         questions = domain["questions"]
-        if set(expected) != set(questions):
+        if allow_partial:
+            invalid_fields = set(expected) - set(questions)
+            if invalid_fields:
+                raise ValueError(f"Unknown expected fields: {item['id']}")
+        elif set(expected) != set(questions):
             raise ValueError(f"Incomplete expected fields: {item['id']}")
         if any(
             value not in questions[key]["criteria"]
@@ -119,7 +125,7 @@ def validate_manifest(
             raise ValueError(f"Image checksum mismatch: {item['id']}")
 
         _validate_annotations(item, domain)
-        _validate_expected(item, domain)
+        _validate_expected(item, domain, bool(contract.get("question_plans")))
 
     return document
 

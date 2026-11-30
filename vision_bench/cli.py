@@ -65,6 +65,13 @@ def _build_parser():
     run.add_argument("--output", type=Path, required=True)
     run.add_argument("--repetitions", type=int, default=3)
     run.add_argument(
+        "--questions-per-request",
+        type=int,
+        choices=(2, 4, 8, 16),
+        default=None,
+        help="Forçar 2, 4, 8 ou 16 perguntas por request usando o plano do contrato.",
+    )
+    run.add_argument(
         "--concurrency",
         type=_parse_concurrency,
         default=1,

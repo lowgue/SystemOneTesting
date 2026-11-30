@@ -313,6 +313,39 @@ export VLLM_MODEL=nome-do-modelo
 
 O processo vLLM precisa continuar ativo no primeiro terminal. `--concurrency auto` usa a mesma regra de dimensionamento por VRAM do `test_all.py`; um inteiro positivo mantém o controle explícito. A concorrência envia requests ao mesmo tempo; o endpoint pode formar batches internamente. Para o perfil específico Clef System One e os demais modelos do manifesto, use `scripts/test_all.py --gpu`.
 
+### 3.7. Medir complexidade por número de perguntas
+
+Para descobrir quanto o tempo de execução cresce com o tamanho do prompt, use `--questions-per-request` com o servidor Clef aquecido. Os planos são declarados no contrato:
+
+| Plano | Perguntas |
+|---:|---|
+| 2 | `color`, `body` |
+| 4 | `presence`, `make`, `color`, `body` — configuração atual |
+| 8 | as 4 atuais + `view_angle`, `scene`, `weather`, `lighting` |
+| 16 | as 8 anteriores + `condition`, `orientation`, `roof`, `windows`, `wheels`, `headlights`, `grille`, `occupants` |
+
+Os planos 8 e 16 usam `benchmarks/contracts/description_ollama_complexity_v1.json`, que contém 12 perguntas reais adicionais com critérios próprios. Eles não têm gabarito nas 22 imagens: sirvem para medir latência, vazão, uso de GPU e estabilidade do formato, não acurácia. O plano 2 também é parcial e não produz acurácia completa; o plano 4 é o único comparável à rodada padrão.
+
+Varredura completa em sequência:
+
+```bash
+cd /models/SystemOneTests/SystemOneTesting
+export PYTHON312="$(uv python find 3.12)"
+
+scripts/run_question_complexity.sh
+```
+
+Para rodar um plano isolado:
+
+```bash
+"$PYTHON312" scripts/test_all.py --gpu --no-install --repetitions 3 \
+  --external-model clef-flash-vllm \
+  --external-url http://127.0.0.1:8000/v1/systemone \
+  --questions-per-request 8
+```
+
+Cada plano gera um diretório `charts/reports/execucao-*`. O número de perguntas fica em `run.json` e em `frozen_config.json`, e relatórios de planos diferentes nunca são agrupados como a mesma condição. Mantenha `--repetitions`, `--concurrency` e o servidor inalterados entre os quatro planos para que a diferença measure apenas o custo das perguntas.
+
 ## 4. Outros comandos do runner portátil
 
 ### Verificar ambiente sem inferência

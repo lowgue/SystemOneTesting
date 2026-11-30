@@ -251,6 +251,18 @@ def write_model_config(path: Path, entry: dict) -> None:
     )
 
 
+def resolve_contract_path(args: argparse.Namespace, entry: dict) -> Path:
+    """Return the contract that declares the requested question plan."""
+    if getattr(args, "questions_per_request", None) in {8, 16}:
+        return (
+            ROOT
+            / "benchmarks"
+            / "contracts"
+            / "description_ollama_complexity_v1.json"
+        )
+    return ROOT / "benchmarks" / "contracts" / entry["contract"]
+
+
 def benchmark_model(
     args: argparse.Namespace,
     entry: dict,
@@ -285,35 +297,37 @@ def benchmark_model(
                 run_root / f"{entry['id']}-gpu.csv"
             )
             output = run_root / entry["id"]
-            run(
-                [
-                    str(PYTHON),
-                    "-m",
-                    "vision_bench",
-                    "run",
-                    "--config",
-                    str(config_path),
-                    "--contract",
-                    str(
-                        ROOT
-                        / "benchmarks"
-                        / "contracts"
-                        / entry["contract"]
-                    ),
-                    "--models",
-                    entry["id"],
-                    "--device",
-                    "cpu",
-                    "--threads",
-                    "auto",
-                    "--repetitions",
-                    str(args.repetitions),
-                    "--concurrency",
-                    str(concurrency),
-                    "--output",
-                    str(output),
-                ]
-            )
+            runner_command = [
+                str(PYTHON),
+                "-m",
+                "vision_bench",
+                "run",
+                "--config",
+                str(config_path),
+                "--contract",
+                str(resolve_contract_path(args, entry)),
+                "--models",
+                entry["id"],
+                "--device",
+                "cpu",
+                "--threads",
+                "auto",
+                "--repetitions",
+                str(args.repetitions),
+                "--concurrency",
+                str(concurrency),
+                "--output",
+                str(output),
+            ]
+            question_plan = getattr(args, "questions_per_request", None)
+            if question_plan is not None:
+                runner_command.extend(
+                    [
+                        "--questions-per-request",
+                        str(question_plan),
+                    ]
+                )
+            run(runner_command)
             status = json.loads((output / "status.json").read_text(encoding="utf-8"))
             if status.get("status") != "complete":
                 raise RuntimeError(f"Execução incompleta: {output}")
@@ -343,6 +357,12 @@ def main() -> int:
         "--include-local-benchmarks",
         action="store_true",
         help="Também roda BLIP, Laya e D1 em processo como baseline serial.",
+    )
+    parser.add_argument(
+        "--questions-per-request",
+        type=int,
+        choices=(2, 4, 8, 16),
+        help="Força 2, 4, 8 ou 16 perguntas por request em um plano declarado no contrato.",
     )
     parser.add_argument(
         "--torch-index-url",
@@ -563,36 +583,43 @@ def main() -> int:
             flush=True,
         )
         completed_runs = []
-        contract_path = (
-            ROOT / "benchmarks" / "contracts" / "description_ollama_v1.json"
+        contract_path = resolve_contract_path(
+            args, {"contract": "description_ollama_v1.json"}
         )
         if args.include_local_benchmarks:
             local_output = run_root / "local-models"
             try:
-                run(
-                    [
-                        str(PYTHON),
-                        "-m",
-                        "vision_bench",
-                        "run",
-                        "--config",
-                        str(ROOT / "benchmarks" / "configs" / "local.json"),
-                        "--contract",
-                        str(contract_path),
-                        "--models",
-                        "blip-vqa",
-                        "laya-vision-head512",
-                        "d1-omni-600M",
-                        "--device",
-                        "auto",
-                        "--threads",
-                        "auto",
-                        "--repetitions",
-                        str(args.repetitions),
-                        "--output",
-                        str(local_output),
-                    ]
-                )
+                local_command = [
+                    str(PYTHON),
+                    "-m",
+                    "vision_bench",
+                    "run",
+                    "--config",
+                    str(ROOT / "benchmarks" / "configs" / "local.json"),
+                    "--contract",
+                    str(contract_path),
+                    "--models",
+                    "blip-vqa",
+                    "laya-vision-head512",
+                    "d1-omni-600M",
+                    "--device",
+                    "auto",
+                    "--threads",
+                    "auto",
+                    "--repetitions",
+                    str(args.repetitions),
+                    "--output",
+                    str(local_output),
+                ]
+                question_plan = getattr(args, "questions_per_request", None)
+                if question_plan is not None:
+                    local_command.extend(
+                        [
+                            "--questions-per-request",
+                            str(question_plan),
+                        ]
+                    )
+                run(local_command)
                 completed_runs.append(local_output)
             except subprocess.CalledProcessError as error:
                 print(f"Baseline local falhou: {error}", file=sys.stderr)

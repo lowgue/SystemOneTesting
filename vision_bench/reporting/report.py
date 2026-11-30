@@ -178,6 +178,7 @@ def generate(runs, output):
                 machine=meta["machine_id"],
                 contract=meta["contract_hash"],
                 dataset=meta["dataset_hash"],
+                questions_per_request=meta.get("questions_per_request"),
                 simulated=meta["simulated"],
                 frozen=frozen,
                 models=[s["id"] for s in frozen["models"]],
@@ -194,6 +195,8 @@ def generate(runs, output):
                 item["machine"] == reference["machine"]
                 and item["contract"] == reference["contract"]
                 and item["dataset"] == reference["dataset"]
+                and item["questions_per_request"]
+                == reference["questions_per_request"]
             )
         ]
         if len(comparable) > 1:

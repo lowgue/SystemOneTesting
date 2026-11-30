@@ -3,6 +3,7 @@
 from copy import deepcopy
 import json
 import re
+from typing import Any
 
 
 PROFILES = {
@@ -101,13 +102,54 @@ def expand_specs(specs, mode):
     return expanded
 
 
-def item_contract(contract, item):
-    """Return a contract narrowed to the fields required by one manifest item."""
+def validate_question_plan(
+    contract: dict[str, Any], plan: int | None, domain_name: str
+) -> None:
+    """Validate that a question plan exists and covers the requested domain."""
+    if plan is None:
+        return
+    plans = contract.get("question_plans", {})
+    if str(plan) not in plans:
+        raise ValueError(f"Question plan {plan} is not defined in the contract")
+    keys = plans[str(plan)]
+    if len(keys) != plan or len(set(keys)) != len(keys):
+        raise ValueError(f"Question plan {plan} must contain {plan} unique keys")
+    domain = contract["domains"][domain_name]
+    missing = [key for key in keys if key not in domain["questions"]]
+    if missing:
+        raise ValueError(
+            f"Question plan {plan} has unknown fields for {domain_name}: "
+            + ", ".join(missing)
+        )
+
+
+def _fields_for_item(
+    contract: dict[str, Any], item: dict[str, Any], plan: int | None
+) -> list[str]:
+    """Return the ordered question fields selected for one manifest item."""
+    domain = contract["domains"][item["domain"]]
+    if plan is not None:
+        validate_question_plan(contract, plan, item["domain"])
+        return list(contract["question_plans"][str(plan)])
+    if item.get("task_fields"):
+        return list(item["task_fields"])
+    if item.get("task_field"):
+        return [item["task_field"]]
+    return list(domain["questions"])
+
+
+def item_contract(
+    contract: dict[str, Any], item: dict[str, Any], question_plan: int | None = None
+) -> dict[str, Any]:
+    """Return a contract narrowed to the fields required by one manifest item.
+
+    ``question_plan`` overrides ``task_fields`` and ``task_field`` so a sweep can
+    force 2, 4, 8, or 16 questions per request. Without a plan, the previous
+    item-driven selection is preserved.
+    """
     result = deepcopy(contract)
     domain = result["domains"][item["domain"]]
-    fields = item.get("task_fields") or (
-        [item["task_field"]] if item.get("task_field") else list(domain["questions"])
-    )
+    fields = _fields_for_item(contract, item, question_plan)
     domain["questions"] = {
         key: value for key, value in domain["questions"].items() if key in fields
     }
