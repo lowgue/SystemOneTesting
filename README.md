@@ -91,6 +91,7 @@ tests/          Testes do motor e dos benchmarks
 
 - [Setup do servidor GPU e passo a passo de cada teste](docs/GUIA_TESTES_SERVIDOR.md)
 - [Comparações reproduzíveis](docs/COMPARISON_SETUP.md)
+- [Resultados da varredura de complexidade](docs/RESULTADOS_COMPLEXIDADE.md)
 - [Datasets e métricas](docs/DATASETS.md)
 - [Metodologia das comparações](docs/PROMPT_COMPARISONS.md)
 - [Modelos e início rápido](docs/QUICK_START_MODELS.md)
