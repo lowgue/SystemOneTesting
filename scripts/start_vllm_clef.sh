@@ -9,7 +9,7 @@ export UV_CACHE_DIR="${UV_CACHE_DIR:-/models/cache/uv}"
 export UV_PYTHON_INSTALL_DIR="${UV_PYTHON_INSTALL_DIR:-/models/cache/uv-python}"
 export PIP_CACHE_DIR="${PIP_CACHE_DIR:-/models/cache/pip}"
 export HF_HOME="${HF_HOME:-/models/cache/huggingface}"
-export VLLM_ENV="${VLLM_ENV:-/models/venvs/systemone-vllm-cu128}"
+export VLLM_ENV="${VLLM_ENV:-/models/venvs/systemone-vllm-cu129}"
 export PYTHON312="${PYTHON312:-$(uv python find 3.12)}"
 
 : "${PYTHON312:?Defina PYTHON312 ou instale Python 3.12 com uv}"

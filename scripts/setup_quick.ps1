@@ -53,7 +53,7 @@ Write-Host "--> Atualizando pip..."
 & $VenvPy -m pip install --upgrade pip
 
 if ($Gpu) {
-    $TorchIndexUrl = if ($env:PYTORCH_INDEX_URL) { $env:PYTORCH_INDEX_URL } else { "https://download.pytorch.org/whl/cu128" }
+    $TorchIndexUrl = if ($env:PYTORCH_INDEX_URL) { $env:PYTORCH_INDEX_URL } else { "https://download.pytorch.org/whl/cu129" }
     Write-Host "--> Instalando PyTorch CUDA pelo índice oficial: $TorchIndexUrl"
     & $VenvPy -m pip install torch torchvision --index-url $TorchIndexUrl
     Write-Host "--> Instalando bibliotecas dos modelos..."

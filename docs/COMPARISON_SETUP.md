@@ -40,14 +40,15 @@ O setup cria/reutiliza `.venv` e instala o projeto. Não baixa pesos nem inicia 
 
 Para GPU, o fluxo padrão `python3.12 scripts/test_all.py --gpu` roda a suíte e mede o conjunto de imagens com os quatro modelos de `benchmarks/configs/vllm-models.json` servidos pelo vLLM. No fluxo gerenciado, o batch é dimensionado por `--concurrency auto` a partir da VRAM livre, com teto padrão de 64 requisições. Para Clef, o fluxo recomendado é um servidor externo aquecido: o auto passa a usar `--max-num-seqs 32` e as métricas reais de KV cache (`kv_cache_usage_perc` e `num_requests_running`), evitando o custo de startup a cada rodada. Os demais modelos continuam servidos um de cada vez na mesma GPU. Para acrescentar um baseline serial em processo de BLIP/Laya/D1, use `--include-local-benchmarks`.
 
-Instale o vLLM 0.34 com CUDA 12.8 em um ambiente separado; a URL do release fixa versão e backend, e o vLLM oferece o endpoint System One usado pelo Clef:
+Instale o vLLM 0.34 com CUDA 12.9 em um ambiente separado; a URL do release fixa versão e backend, e o vLLM oferece o endpoint System One usado pelo Clef. A release `v0.34.0` não publica variante `+cu129`, e o CUDA 12.9 exige driver Linux `>= 575.51.03`:
 
 ```bash
-uv venv --python 3.12 --seed --managed-python ~/venvs/systemone-vllm-cu128
-uv pip install --python ~/venvs/systemone-vllm-cu128/bin/python \
-  "https://github.com/vllm-project/vllm/releases/download/v0.34.0/vllm-0.34.0+cu128-cp38-abi3-manylinux_2_28_x86_64.whl" \
-  --extra-index-url https://download.pytorch.org/whl/cu128
-~/venvs/systemone-vllm-cu128/bin/vllm download-kernels
+nvidia-smi --query-gpu=driver_version,name,compute_cap --format=csv
+uv venv --python 3.12 --seed --managed-python ~/venvs/systemone-vllm-cu129
+uv pip install --python ~/venvs/systemone-vllm-cu129/bin/python \
+  "https://github.com/vllm-project/vllm/releases/download/v0.34.0/vllm-0.34.0-cp38-abi3-manylinux_2_28_x86_64.whl" \
+  --extra-index-url https://download.pytorch.org/whl/cu129
+~/venvs/systemone-vllm-cu129/bin/vllm download-kernels
 ```
 
 O driver NVIDIA precisa estar instalado. A build pip do PyTorch inclui o runtime CUDA necessário para os modelos locais opcionais; para selecionar outra build compatível, use `--torch-index-url` ou consulte o [seletor oficial do PyTorch](https://pytorch.org/get-started/locally/).
@@ -317,7 +318,7 @@ git pull
 python3.12 scripts/test_all.py --gpu --repetitions 1
 ```
 
-Esse fluxo verifica CUDA, executa os testes automatizados e mede os quatro modelos do manifesto vLLM com o maior batch que a GPU permite. No modo gerenciado, requer o executável `~/venvs/systemone-vllm-cu128/bin/vllm` e internet no primeiro download dos pesos; o script escolhe uma porta local livre por modelo. Para Clef com servidor externo aquecido, inicie `scripts/start_vllm_clef.sh` em um terminal e rode `python3.12 scripts/test_all.py --gpu --external-model clef-flash-vllm --external-url http://127.0.0.1:8000/v1/systemone` em outro: não há preflight de GPU ocupada e o servidor não é encerrado. Os resultados ficam em `.artifacts/runs/` e `charts/reports/`; `<id>-gpu.csv` registra utilização, memória e potência do `nvidia-smi`, e `metrics.csv` inclui CPU %, GPU %, VRAM usada e pré-processamento por lote. Se `.venv` e dependências já estiverem instalados, acrescente `--no-install`. Use `--concurrency 8` para fixar o lote ou `--max-concurrency` para alterar o teto automático; reduza o valor se houver erro de memória CUDA. Acrescente `--include-local-benchmarks` para também rodar BLIP/Laya/D1 serialmente como baseline.
+Esse fluxo verifica CUDA, executa os testes automatizados e mede os quatro modelos do manifesto vLLM com o maior batch que a GPU permite. No modo gerenciado, requer o executável `~/venvs/systemone-vllm-cu129/bin/vllm` e internet no primeiro download dos pesos; o script escolhe uma porta local livre por modelo. Para Clef com servidor externo aquecido, inicie `scripts/start_vllm_clef.sh` em um terminal e rode `python3.12 scripts/test_all.py --gpu --external-model clef-flash-vllm --external-url http://127.0.0.1:8000/v1/systemone` em outro: não há preflight de GPU ocupada e o servidor não é encerrado. Os resultados ficam em `.artifacts/runs/` e `charts/reports/`; `<id>-gpu.csv` registra utilização, memória e potência do `nvidia-smi`, e `metrics.csv` inclui CPU %, GPU %, VRAM usada e pré-processamento por lote. Se `.venv` e dependências já estiverem instalados, acrescente `--no-install`. Use `--concurrency 8` para fixar o lote ou `--max-concurrency` para alterar o teto automático; reduza o valor se houver erro de memória CUDA. Acrescente `--include-local-benchmarks` para também rodar BLIP/Laya/D1 serialmente como baseline.
 
 Para rodar o dataset maior e diverso documentado acima, use o downloader e o runner em vez do benchmark padrão de 22 imagens:
 
