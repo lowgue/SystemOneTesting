@@ -14,6 +14,21 @@ def _format_range(stats: dict, digits: int = 2) -> str:
     return " / ".join(f'{stats[key]:.{digits}f}' for key in ("mean", "minimum", "maximum"))
 
 
+def _image_profile(frozen: dict) -> tuple[str, tuple]:
+    """Return a human-readable image preprocessing summary and comparability key."""
+    image_size = frozen.get("image_size")
+    max_edge = frozen.get("max_edge", 1024)
+    image_quality = frozen.get("image_quality")
+    if image_size:
+        size_label = f"{image_size[0]}x{image_size[1]}"
+        size_key = ("exact", tuple(image_size))
+    else:
+        size_label = f"max_edge={max_edge}"
+        size_key = ("max_edge", max_edge)
+    quality_label = f"JPEG q{image_quality}" if image_quality is not None else "PNG"
+    return f"{size_label}, {quality_label}", (size_key, image_quality)
+
+
 def _read_gpu_samples(run: Path) -> list[dict[str, str]]:
     """Read nvidia-smi samples stored beside or inside a completed run."""
     candidates = [
@@ -63,10 +78,11 @@ def generate(runs, output):
 
         evaluation = evaluate(frozen, rows)
         evaluation_by_model = {item["model"]: item for item in evaluation["models"]}
+        image_label, image_key = _image_profile(frozen)
         lines += [
             f"## {label}",
             "",
-            f'Device: `{frozen["device"]}`; threads: {frozen["threads"]}; rótulos: `{meta["label_status"]}`.',
+            f'Device: `{frozen["device"]}`; threads: {frozen["threads"]}; imagem: `{image_label}`; rótulos: `{meta["label_status"]}`.',
             f'Contrato: `{meta["contract_hash"][:12]}`; dataset: `{meta["dataset_hash"][:12]}`. CPU: {meta["hardware"]["cpu"]}.',
             "",
         ]
@@ -179,6 +195,7 @@ def generate(runs, output):
                 contract=meta["contract_hash"],
                 dataset=meta["dataset_hash"],
                 questions_per_request=meta.get("questions_per_request"),
+                image_key=image_key,
                 simulated=meta["simulated"],
                 frozen=frozen,
                 models=[s["id"] for s in frozen["models"]],
@@ -197,6 +214,7 @@ def generate(runs, output):
                 and item["dataset"] == reference["dataset"]
                 and item["questions_per_request"]
                 == reference["questions_per_request"]
+                and item["image_key"] == reference["image_key"]
             )
         ]
         if len(comparable) > 1:

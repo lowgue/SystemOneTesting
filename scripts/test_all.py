@@ -24,6 +24,7 @@ PYTHON = VENV / ("Scripts/python.exe" if sys.platform == "win32" else "bin/pytho
 BUSY_GPU_THRESHOLD_MIB = 1024
 sys.path.insert(0, str(ROOT))
 
+from vision_bench.cli import parse_image_size  # noqa: E402
 from vision_bench.gpu import (  # noqa: E402
     gpu_memory_usage_mib,
     resolve_concurrency,
@@ -263,6 +264,24 @@ def resolve_contract_path(args: argparse.Namespace, entry: dict) -> Path:
     return ROOT / "benchmarks" / "contracts" / entry["contract"]
 
 
+def _append_runner_overrides(
+    command: list[str], args: argparse.Namespace
+) -> None:
+    """Forward optional image-preprocessing and question-plan flags to vision_bench."""
+    max_edge = getattr(args, "max_edge", None)
+    if max_edge is not None:
+        command.extend(["--max-edge", str(max_edge)])
+    image_size = getattr(args, "image_size", None)
+    if image_size is not None:
+        command.extend(["--image-size", f"{image_size[0]}x{image_size[1]}"])
+    image_quality = getattr(args, "image_quality", None)
+    if image_quality is not None:
+        command.extend(["--image-quality", str(image_quality)])
+    question_plan = getattr(args, "questions_per_request", None)
+    if question_plan is not None:
+        command.extend(["--questions-per-request", str(question_plan)])
+
+
 def benchmark_model(
     args: argparse.Namespace,
     entry: dict,
@@ -319,14 +338,7 @@ def benchmark_model(
                 "--output",
                 str(output),
             ]
-            question_plan = getattr(args, "questions_per_request", None)
-            if question_plan is not None:
-                runner_command.extend(
-                    [
-                        "--questions-per-request",
-                        str(question_plan),
-                    ]
-                )
+            _append_runner_overrides(runner_command, args)
             run(runner_command)
             status = json.loads((output / "status.json").read_text(encoding="utf-8"))
             if status.get("status") != "complete":
@@ -374,6 +386,22 @@ def main() -> int:
         type=int,
         default=3,
         help="Repetições por imagem no benchmark GPU (padrão: 3).",
+    )
+    parser.add_argument(
+        "--max-edge",
+        type=int,
+        default=1024,
+        help="Maior lado da imagem após redução proporcional (padrão: 1024).",
+    )
+    parser.add_argument(
+        "--image-size",
+        type=parse_image_size,
+        help="Força tamanho exato WxH antes da inferência, por exemplo 100x100.",
+    )
+    parser.add_argument(
+        "--image-quality",
+        type=int,
+        help="Qualidade JPEG 1..95 para imagens HTTP (padrão: PNG sem perda).",
     )
     parser.add_argument(
         "--concurrency",
@@ -425,6 +453,10 @@ def main() -> int:
 
     if args.repetitions < 1:
         parser.error("--repetitions precisa ser positivo.")
+    if args.max_edge < 1:
+        parser.error("--max-edge precisa ser positivo.")
+    if args.image_quality is not None and not 1 <= args.image_quality <= 95:
+        parser.error("--image-quality precisa estar entre 1 e 95.")
     if args.max_concurrency < 1:
         parser.error("--max-concurrency precisa ser positivo.")
     if args.external_model and args.models:
@@ -611,14 +643,7 @@ def main() -> int:
                     "--output",
                     str(local_output),
                 ]
-                question_plan = getattr(args, "questions_per_request", None)
-                if question_plan is not None:
-                    local_command.extend(
-                        [
-                            "--questions-per-request",
-                            str(question_plan),
-                        ]
-                    )
+                _append_runner_overrides(local_command, args)
                 run(local_command)
                 completed_runs.append(local_output)
             except subprocess.CalledProcessError as error:

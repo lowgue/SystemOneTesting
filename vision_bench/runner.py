@@ -400,13 +400,25 @@ def server_metadata(spec):
 
 
 def _validate_run_arguments(args):
-    """Reject invalid repetition, thread, item-limit, and question-plan settings."""
+    """Reject invalid repetition, thread, item-limit, image, and question-plan settings."""
     if args.repetitions < 1 or args.threads < 1:
         raise ValueError('threads and repetitions must be positive')
     if args.limit is not None and args.limit < 1:
         raise ValueError('limit must be positive')
     if args.questions_per_request not in {None, 2, 4, 8, 16}:
         raise ValueError('questions_per_request must be 2, 4, 8, or 16')
+    if getattr(args, 'max_edge', 1024) < 1:
+        raise ValueError('max-edge must be positive')
+    image_size = getattr(args, 'image_size', None)
+    if image_size is not None and (
+        len(image_size) != 2 or any(dimension < 1 for dimension in image_size)
+    ):
+        raise ValueError('image-size dimensions must be positive')
+    image_quality = getattr(args, 'image_quality', None)
+    if image_quality is not None and (
+        isinstance(image_quality, bool) or not 1 <= image_quality <= 95
+    ):
+        raise ValueError('image-quality must be between 1 and 95')
     args.concurrency = resolve_concurrency(args.concurrency)
 
 
@@ -474,6 +486,7 @@ def _frozen_configuration(args, specs, contract, manifest, items):
         for spec in specs
         if spec['adapter'] == 'systemone_http'
     }
+    image_size = getattr(args, 'image_size', None)
     frozen = dict(
         schema_version=1,
         models=specs,
@@ -486,6 +499,8 @@ def _frozen_configuration(args, specs, contract, manifest, items):
         threads=args.threads,
         device=args.device,
         max_edge=args.max_edge,
+        image_size=list(image_size) if image_size is not None else None,
+        image_quality=getattr(args, 'image_quality', None),
         offline=args.offline,
         seed=args.seed,
         machine_id=machine_id,
@@ -622,8 +637,24 @@ def _ordered_specs(specs, block):
     return ordered
 
 
+def _prepare_image(source, max_edge, image_size=None):
+    """Return an RGB image with the configured exact or proportional size."""
+    image = source.convert('RGB')
+    if image_size is not None:
+        return image.resize(tuple(image_size), Image.Resampling.LANCZOS)
+    image.thumbnail((max_edge, max_edge))
+    return image
+
+
 def _warm_up_adapter(
-    adapter, spec, contract, data_root, items, max_edge, questions_per_request=None
+    adapter,
+    spec,
+    contract,
+    data_root,
+    items,
+    max_edge,
+    questions_per_request=None,
+    image_size=None,
 ):
     """Warm each adapter once per domain and record domains whose warm-up failed."""
     warmup_errors = []
@@ -633,9 +664,8 @@ def _warm_up_adapter(
         try:
             image_path = resolve_image(data_root, item['rel_path'])
             with Image.open(image_path) as source:
-                image = source.convert('RGB')
+                image = _prepare_image(source, max_edge, image_size)
             adapter.contract = item_contract(contract, item, questions_per_request)
-            image.thumbnail((max_edge, max_edge))
             adapter.predict(image, domain)
             adapter.synchronize()
         except Exception:
@@ -657,6 +687,14 @@ def _redact_error(error, specs):
     return error
 
 
+def _adapter_context(args, spec):
+    """Build adapter options, including image quality for HTTP transports."""
+    context = dict(device=args.device, offline=args.offline)
+    if spec['adapter'] in {'systemone_http', 'vllm_openai'}:
+        context['image_quality'] = getattr(args, 'image_quality', None)
+    return context
+
+
 def _run_measured_request(
     adapter,
     spec,
@@ -671,7 +709,7 @@ def _run_measured_request(
 ):
     """Run one timed request and collect predictions, resource metrics, and diagnostics."""
     if shared_batch:
-        adapter = create_adapter(spec, effective_contract)
+        adapter = create_adapter(spec, effective_contract, **_adapter_context(args, spec))
     adapter.contract = effective_contract
     request_key = f'{block}/{spec["id"]}/{item["id"]}'
     uses_gpu = (
@@ -689,8 +727,11 @@ def _run_measured_request(
         try:
             image_path = resolve_image(args.data_root, item['rel_path'])
             with Image.open(image_path) as source:
-                image = source.convert('RGB')
-            image.thumbnail((args.max_edge, args.max_edge))
+                image = _prepare_image(
+                    source,
+                    args.max_edge,
+                    getattr(args, 'image_size', None),
+                )
             preproc_ms = (time.perf_counter() - preproc_start) * 1000
             answers, raw = adapter.predict(image, item['domain'])
             result = finalize(effective_contract, item['domain'], answers)
@@ -796,8 +837,7 @@ def _run_model_block(
         adapter = create_adapter(
             spec,
             contract,
-            device=args.device,
-            offline=args.offline,
+            **_adapter_context(args, spec),
         )
         try:
             adapter.synchronize()
@@ -811,6 +851,7 @@ def _run_model_block(
                 items,
                 args.max_edge,
                 args.questions_per_request,
+                getattr(args, 'image_size', None),
             )
             _append_jsonl(
                 output_directory,

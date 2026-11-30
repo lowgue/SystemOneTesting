@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import base64
-from io import BytesIO
 import json
 import os
 import re
@@ -15,6 +13,7 @@ import urllib.request
 from PIL import Image
 
 from .base import MockAdapter
+from .image_encoding import encode_image
 
 def endpoint(spec: dict[str, Any]) -> str:
     """Resolve and validate an HTTP endpoint from a model configuration.
@@ -57,6 +56,7 @@ class SystemOneHTTP(MockAdapter):
         self.spec = spec
         self.url = endpoint(spec)
         self.diagnostics = bool(options.get("diagnostics", False))
+        self.image_quality = options.get("image_quality")
         token_variable = spec.get("token_env")
         self.token = os.environ.get(token_variable, "") if token_variable else ""
         if token_variable and not self.token:
@@ -68,13 +68,11 @@ class SystemOneHTTP(MockAdapter):
         """Encode an image, issue one request, and normalize the returned choices."""
         from ..protocols import questions
 
-        image_buffer = BytesIO()
-        image.save(image_buffer, format="PNG")
-        encoded_image = base64.b64encode(image_buffer.getvalue()).decode("ascii")
+        encoded_image, mime_subtype = encode_image(image, self.image_quality)
         if self.spec.get("image_encoding") == "base64":
             image_value = encoded_image
         else:
-            image_value = f"data:image/png;base64,{encoded_image}"
+            image_value = f"data:image/{mime_subtype};base64,{encoded_image}"
 
         model_questions = questions(self.spec, self.contract, domain)
         if self.spec.get("omit_question_instructions"):

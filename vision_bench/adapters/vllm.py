@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import base64
-from io import BytesIO
 import json
 import os
 from typing import Any
@@ -14,6 +12,7 @@ from PIL import Image
 
 from .base import MockAdapter
 from .http import endpoint
+from .image_encoding import encode_image
 
 
 class VLLMOpenAI(MockAdapter):
@@ -43,6 +42,7 @@ class VLLMOpenAI(MockAdapter):
         if token_variable and not self.token:
             raise ValueError(f"Set {token_variable} for this backend")
         self.timeout = spec.get("timeout_s", 300)
+        self.image_quality = options.get("image_quality")
         self.last_metrics = {"inference_calls": 0, "attribute_ms": {}}
 
     def predict(
@@ -51,9 +51,7 @@ class VLLMOpenAI(MockAdapter):
         """Submit one image and normalize its JSON field choices."""
         from ..protocols import questions
 
-        image_buffer = BytesIO()
-        image.save(image_buffer, format="PNG")
-        image_data = base64.b64encode(image_buffer.getvalue()).decode("ascii")
+        image_data, mime_subtype = encode_image(image, self.image_quality)
         model_questions = questions(self.spec, self.contract, domain)
         prompt = self._prompt(model_questions)
         payload = {
@@ -69,7 +67,7 @@ class VLLMOpenAI(MockAdapter):
                         {
                             "type": "image_url",
                             "image_url": {
-                                "url": f"data:image/png;base64,{image_data}"
+                                "url": f"data:image/{mime_subtype};base64,{image_data}"
                             },
                         },
                     ],

@@ -19,9 +19,11 @@ O runner `scripts/test_all.py` executa todos os arquivos `tests/test_*.py` com `
 | `test_automated_description_core.py` | Normalização, validação e renderização das descrições automatizadas. |
 | `test_dataset_metrics.py` | Métricas de qualidade, latência, erros e comparações de dataset. |
 | `test_gpu_concurrency.py` | Dimensionamento automático do batch pela memória livre da GPU. |
+| `test_image_preprocessing.py` | Redimensionamento exato (`--image-size`), compressão JPEG (`--image-quality`) e guarda de retomada. |
 | `test_legacy_model_runtime.py` | Integrações do runner legado e adapters de modelos. |
 | `test_paired_power.py` | Limiares exatos do teste pareado por enumeração binomial. |
 | `test_portable_benchmark.py` | CLI do benchmark portátil e fluxo HTTP simulado, sem baixar modelos. |
+| `test_question_plan.py` | Planos configuráveis de perguntas por requisição e compatibilidade com o contrato. |
 | `test_runtime_selection.py` | Seleção de CPU/CUDA e dimensionamento de threads. |
 | `test_vllm_adapter.py` | Formatação e validação de requests vLLM, inclusive concorrência e métricas de batch. |
 
@@ -345,6 +347,20 @@ Para rodar um plano isolado:
 ```
 
 Cada plano gera um diretório `charts/reports/execucao-*`. O número de perguntas fica em `run.json` e em `frozen_config.json`, e relatórios de planos diferentes nunca são agrupados como a mesma condição. Mantenha `--repetitions`, `--concurrency` e o servidor inalterados entre os quatro planos para que a diferença measure apenas o custo das perguntas.
+
+### 3.8. Reduzir resolução e qualidade das imagens
+
+Para medir o efeito de imagens menores ou comprimidas antes do request, configure `--max-edge`, `--image-size` (`LxA`) e `--image-quality` (`1..95`, JPEG para os adapters HTTP em vez de PNG sem perda):
+
+```bash
+"$PYTHON312" scripts/test_all.py --gpu --no-install --repetitions 3 \
+  --external-model clef-flash-vllm \
+  --external-url http://127.0.0.1:8000/v1/systemone \
+  --image-size 100x100 \
+  --image-quality 50
+```
+
+O mesmo par de flags funciona diretamente em `.venv/bin/python -m vision_bench run --image-size 100x100 --image-quality 50`. `--image-size` e `--image-quality` ficam gravados em `frozen_config.json`, bloqueiam `--resume` com parâmetros diferentes e aparecem no `README.md` do relatório para não misturar execuções com resoluções distintas.
 
 ## 4. Outros comandos do runner portátil
 

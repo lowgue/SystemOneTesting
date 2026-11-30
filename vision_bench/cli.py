@@ -3,6 +3,7 @@
 import argparse
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 
@@ -31,6 +32,17 @@ def _parse_threads(value):
     if thread_count < 1:
         raise argparse.ArgumentTypeError("thread count must be positive")
     return thread_count
+
+
+def parse_image_size(value: str) -> tuple[int, int]:
+    """Parse an exact ``WxH`` image size into a positive integer pair."""
+    match = re.fullmatch(r"(\d+)x(\d+)", value.strip().lower())
+    if not match:
+        raise argparse.ArgumentTypeError("use WxH, for example 100x100")
+    width, height = int(match.group(1)), int(match.group(2))
+    if width < 1 or height < 1:
+        raise argparse.ArgumentTypeError("image dimensions must be positive")
+    return width, height
 
 
 def _parse_concurrency(value):
@@ -85,6 +97,16 @@ def _build_parser():
     run.add_argument("--limit", type=int)
     run.add_argument("--machine-id")
     run.add_argument("--max-edge", type=int, default=1024)
+    run.add_argument(
+        "--image-size",
+        type=parse_image_size,
+        help="Force exact WxH before inference (default: proportional --max-edge).",
+    )
+    run.add_argument(
+        "--image-quality",
+        type=int,
+        help="JPEG quality 1..95 for HTTP images (default: lossless PNG).",
+    )
     run.add_argument("--seed", type=int, default=20261026)
 
     report = commands.add_parser(
@@ -152,6 +174,8 @@ def _run_benchmark(args):
     """Validate run-specific options and start the benchmark runner."""
     if args.max_edge < 1:
         raise ValueError("max-edge must be positive")
+    if args.image_quality is not None and not 1 <= args.image_quality <= 95:
+        raise ValueError("image-quality must be between 1 and 95")
 
     from .runner import run
 
