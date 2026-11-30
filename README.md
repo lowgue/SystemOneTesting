@@ -71,6 +71,18 @@ Para gerar relatórios de execuções já concluídas:
 .venv/bin/python scripts/report_runs.py .artifacts/runs/minha-execucao
 ```
 
+## Copiar resultados do servidor
+
+Rode no **computador local**, dentro do clone. Substitua o timestamp pelo nome exato da pasta gerada no servidor:
+
+```bash
+# relatório (gráficos e tabelas)
+rsync -av lospampa@10.10.10.152:/models/SystemOneTests/SystemOneTesting/charts/reports/execucao-20261130-154713/ ./charts/reports/execucao-20261130-154713/
+
+# dados brutos (para refazer relatórios depois)
+rsync -av lospampa@10.10.10.152:/models/SystemOneTests/SystemOneTesting/.artifacts/runs/gpu-20261130-154713/ ./.artifacts/runs/gpu-20261130-154713/
+```
+
 ## Uso
 
 ```bash
