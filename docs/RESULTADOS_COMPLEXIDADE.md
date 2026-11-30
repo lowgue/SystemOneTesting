@@ -47,6 +47,29 @@ latência ≈ 1,872 s + 0,425 s × perguntas     (R² = 0,9875)
 
 Apenas o plano 4 possui gabarito completo para as 22 imagens. Os planos 2, 8 e 16 medem latência, vazão, GPU e validade de esquema; **não devem ser comparados por acurácia**. Planos diferentes também não devem ser agrupados em um mesmo relatório agregado, pois o contrato e o hash são distintos.
 
+## Comparação com a rodada antiga do Ollama
+
+A rodada histórica do Clef no Ollama (`charts/reports/execucao-20261109-130532`) usou o mesmo contrato de 4 perguntas e as mesmas 22 imagens com 3 repetições:
+
+| Servidor | Latência média | p95 | Vazão | Requests | Concorrência efetiva |
+|---|---:|---:|---:|---:|---:|
+| Ollama `clef-flash:9b` | 0,519 s | 1,026 s | 1,926 req/s | 66 em 34,27 s | **1,0** |
+| vLLM plano 4 | 3,848 s | 6,878 s | 3,159 req/s | 66 em 20,89 s | **12,2** |
+
+A diferença de latência não significa que o vLLM seja mais lento por natureza. O Ollama foi medido com **1 request por vez**; o vLLM foi medido com **~12 requests em voo**, então cada resposta espera junto com as outras. O vLLM entregou **1,64× mais vazão** com **7,4× mais latência individual** — o trade-off clássico de batching.
+
+Há também uma diferença de precisão: o Ollama Serve usa um GGUF quantizado, enquanto o servidor vLLM foi configurado em **BF16 + KV FP8**. Isso aumenta o trabalho por request, mas não explica sozinho o fator 7; o dominante é a concorrência.
+
+Para comparar **latência de um request isolado**, repita o plano 4 com concorrência fixa em 1:
+
+```bash
+"$PYTHON312" scripts/test_all.py --gpu --no-install --repetitions 3 \
+  --external-model clef-flash-vllm \
+  --external-url http://127.0.0.1:8000/v1/systemone \
+  --concurrency 1 \
+  --questions-per-request 4
+```
+
 ## Como reproduzir
 
 ```bash
