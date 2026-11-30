@@ -13,6 +13,13 @@ Os relatórios completos ficam em `/models/SystemOneTests/SystemOneTesting/chart
 | 8 | 5,474 s | 5,292 s | 9,997 s | 2,177 req/s | 1,378 | 98,1% | ~20,9 GiB |
 | 16 | 8,537 s | 8,449 s | 15,649 s | 1,391 req/s | 2,156 | 95,9% | ~20,9 GiB |
 
+### Glossário rápido
+
+- **Latência média:** tempo médio de um request, do envio ao recebimento da resposta.
+- **p95:** 95º percentil da latência. 95% dos requests terminaram em até esse tempo; os 5% mais lentos passaram dele. No plano 4, 95% terminaram em até 6,878 s e os ~3 mais lentos chegaram a 7,012 s. É uma medida de cauda, mais sensível a picos do que a média.
+- **Vazão (throughput):** quantos requests são concluídos por segundo. No plano 4: `66 / 20,89 = 3,16 req/s`. Não é o inverso da latência quando há concorrência.
+- **Concorrência efetiva:** pela Lei de Little, `vazão × latência`. No plano 4: `3,16 × 3,848 ≈ 12,2` requests em voo; no Ollama: `1,93 × 0,519 ≈ 1,0`.
+
 ### Como ler as colunas de recursos
 
 A coluna `CPU média (%)` do README não é uso de RAM: é `(CPU segundos / tempo decorrido) × 100` dos processos do **cliente Python**, portanto `51,4%` significa ~0,5 core, não metade da memória. A RAM do cliente é `RSS`, com pico de **251 MiB**. A memória relevante para o modelo é a **VRAM do servidor vLLM**, de **~20,9 GiB**, e a utilização dos SMs é a `GPU média`, de **93,5%**. O campo `resource_scope: client_batch_shared` indica justamente que CPU/RSS não medem o processo remoto. Se `htop` no servidor mostrar ~50% de RAM do sistema, isso inclui cache de página e outros processos; o modelo está na GPU e não é esse número que limita a execução.
