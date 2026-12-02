@@ -12,10 +12,10 @@ from unittest.mock import Mock, patch
 from PIL import Image
 
 from models.common import motor
-from vision_bench.adapters.d1_omni import D1Omni
-from vision_bench.adapters.http import SystemOneHTTP
-from vision_bench.core import DEFAULT_CONTRACT, load_json
-from vision_bench.protocols import PROFILES
+from vision_bench.domain.contracts import PROFILES
+from vision_bench.infrastructure.adapters.d1_omni import D1Omni
+from vision_bench.infrastructure.adapters.http import SystemOneHTTP
+from vision_bench.infrastructure.storage import DEFAULT_CONTRACT, load_json
 
 
 class LegacyModelRuntimeTests(unittest.TestCase):

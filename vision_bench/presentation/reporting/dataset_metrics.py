@@ -11,7 +11,7 @@ from itertools import combinations
 
 import numpy as np
 
-from ..core import load_json, write_json
+from ...infrastructure.storage import load_json, write_json
 
 
 def ratio(correct, total):

@@ -49,7 +49,7 @@ class VLLMOpenAI(MockAdapter):
         self, image: Image.Image, domain: str
     ) -> tuple[dict[str, str], dict[str, Any]]:
         """Submit one image and normalize its JSON field choices."""
-        from ..protocols import questions
+        from ...domain.contracts import questions
 
         image_data, mime_subtype = encode_image(image, self.image_quality)
         model_questions = questions(self.spec, self.contract, domain)

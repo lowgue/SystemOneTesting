@@ -7,7 +7,7 @@ from io import BytesIO
 from unittest import TestCase
 from unittest.mock import patch
 
-from vision_bench.gpu import resolve_concurrency, vllm_cache_metrics
+from vision_bench.infrastructure.gpu import resolve_concurrency, vllm_cache_metrics
 
 
 class ResolveConcurrencyTests(TestCase):
@@ -30,8 +30,8 @@ class ResolveConcurrencyTests(TestCase):
             args=[], returncode=0, stdout="24000, 2000\n", stderr=""
         )
         with (
-            patch("vision_bench.gpu.shutil.which", return_value="/usr/bin/nvidia-smi"),
-            patch("vision_bench.gpu.subprocess.run", return_value=query_result),
+            patch("vision_bench.infrastructure.gpu.shutil.which", return_value="/usr/bin/nvidia-smi"),
+            patch("vision_bench.infrastructure.gpu.subprocess.run", return_value=query_result),
         ):
             self.assertEqual(
                 resolve_concurrency("auto", max_concurrency=8), 8
@@ -39,15 +39,15 @@ class ResolveConcurrencyTests(TestCase):
 
     def test_auto_falls_back_without_nvidia_smi(self) -> None:
         """A machine without nvidia-smi gets the small safe fallback batch."""
-        with patch("vision_bench.gpu.shutil.which", return_value=None):
+        with patch("vision_bench.infrastructure.gpu.shutil.which", return_value=None):
             self.assertEqual(resolve_concurrency("auto", max_concurrency=16), 4)
 
     def test_auto_falls_back_when_query_fails(self) -> None:
         """A failed GPU query cannot abort the benchmark setup."""
         with (
-            patch("vision_bench.gpu.shutil.which", return_value="/usr/bin/nvidia-smi"),
+            patch("vision_bench.infrastructure.gpu.shutil.which", return_value="/usr/bin/nvidia-smi"),
             patch(
-                "vision_bench.gpu.subprocess.run",
+                "vision_bench.infrastructure.gpu.subprocess.run",
                 side_effect=subprocess.SubprocessError("driver failure"),
             ),
         ):
@@ -61,7 +61,7 @@ class ResolveConcurrencyTests(TestCase):
             "vllm:num_requests_running{model_name=\"clef\"} 4.0\n"
             "vllm:kv_cache_usage_perc{model_name=\"clef\"} 0.5\n"
         )
-        with patch("vision_bench.gpu.urllib.request.urlopen", return_value=BytesIO(text.encode())):
+        with patch("vision_bench.infrastructure.gpu.urllib.request.urlopen", return_value=BytesIO(text.encode())):
             metrics = vllm_cache_metrics("http://127.0.0.1:8000/metrics")
         self.assertEqual(
             metrics,
@@ -74,7 +74,7 @@ class ResolveConcurrencyTests(TestCase):
             "vllm:num_requests_running 28.0\n"
             "vllm:kv_cache_usage_perc 0.875\n"
         )
-        with patch("vision_bench.gpu.urllib.request.urlopen", return_value=BytesIO(text.encode())):
+        with patch("vision_bench.infrastructure.gpu.urllib.request.urlopen", return_value=BytesIO(text.encode())):
             self.assertEqual(
                 resolve_concurrency(
                     "auto",
@@ -88,7 +88,7 @@ class ResolveConcurrencyTests(TestCase):
     def test_auto_uses_server_sequence_cap_for_idle_external_server(self) -> None:
         """A warmed external server uses its configured sequence cap when idle."""
         text = "vllm:num_requests_running 0.0\nvllm:kv_cache_usage_perc 0.0\n"
-        with patch("vision_bench.gpu.urllib.request.urlopen", return_value=BytesIO(text.encode())):
+        with patch("vision_bench.infrastructure.gpu.urllib.request.urlopen", return_value=BytesIO(text.encode())):
             self.assertEqual(
                 resolve_concurrency(
                     "auto",

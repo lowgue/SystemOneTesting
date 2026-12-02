@@ -1,4 +1,6 @@
-"""Single entry point for validation, benchmarks, reports, data and Clef."""
+"""Single CLI entry point for validation, benchmarks, reports, data, and Clef."""
+
+from __future__ import annotations
 
 import argparse
 import json
@@ -6,14 +8,24 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+from typing import Any
 
 import psutil
 
-from .core import DEFAULT_CONTRACT, ROOT, load_json, pack_dataset, unpack_dataset
+from ..application.benchmark import doctor_report, run
+from ..application.dataset_bundle import pack_dataset, unpack_dataset
+from ..infrastructure.clef import serve
+from ..infrastructure.env import load_dotenv
+from ..infrastructure.storage import DEFAULT_CONTRACT, ROOT, load_json
+from .reporting.report import generate
 
 
-def _add_common_inputs(parser, default_config, default_manifest):
-    """Add the shared config, manifest, contract, data-root, and model options to a subcommand."""
+def _add_common_inputs(
+    parser: argparse.ArgumentParser,
+    default_config: Path,
+    default_manifest: Path,
+) -> None:
+    """Add shared config, manifest, contract, data-root, and model options."""
     parser.add_argument("--config", type=Path, default=default_config)
     parser.add_argument("--manifest", type=Path, default=default_manifest)
     parser.add_argument("--contract", type=Path, default=DEFAULT_CONTRACT)
@@ -21,7 +33,7 @@ def _add_common_inputs(parser, default_config, default_manifest):
     parser.add_argument("--models", nargs="+", help="Model IDs from config")
 
 
-def _parse_threads(value):
+def _parse_threads(value: str) -> str | int:
     """Accept automatic CPU sizing or a positive explicit Torch thread count."""
     if value == "auto":
         return value
@@ -45,7 +57,7 @@ def parse_image_size(value: str) -> tuple[int, int]:
     return width, height
 
 
-def _parse_concurrency(value):
+def _parse_concurrency(value: str) -> str | int:
     """Accept automatic GPU sizing or a positive explicit request count."""
     if value == "auto":
         return value
@@ -58,7 +70,7 @@ def _parse_concurrency(value):
     return concurrency
 
 
-def _build_parser():
+def _build_parser() -> argparse.ArgumentParser:
     """Define the command-line interface and its command-specific options."""
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -72,42 +84,44 @@ def _build_parser():
     )
     _add_common_inputs(doctor, default_config, default_manifest)
 
-    run = commands.add_parser("run", help="Run models sequentially with frozen configuration")
-    _add_common_inputs(run, default_config, default_manifest)
-    run.add_argument("--output", type=Path, required=True)
-    run.add_argument("--repetitions", type=int, default=3)
-    run.add_argument(
+    run_cmd = commands.add_parser(
+        "run", help="Run models sequentially with frozen configuration"
+    )
+    _add_common_inputs(run_cmd, default_config, default_manifest)
+    run_cmd.add_argument("--output", type=Path, required=True)
+    run_cmd.add_argument("--repetitions", type=int, default=3)
+    run_cmd.add_argument(
         "--questions-per-request",
         type=int,
         choices=(2, 4, 8, 16),
         default=None,
         help="Forçar 2, 4, 8 ou 16 perguntas por request usando o plano do contrato.",
     )
-    run.add_argument(
+    run_cmd.add_argument(
         "--concurrency",
         type=_parse_concurrency,
         default=1,
         help="Parallel HTTP requests, a positive integer, or 'auto' for GPU-based sizing.",
     )
-    run.add_argument("--threads", type=_parse_threads, default="auto")
-    run.add_argument("--device", default="auto", help="auto, cpu, cuda, or cuda:N")
-    run.add_argument("--offline", action="store_true")
-    run.add_argument("--resume", action="store_true")
-    run.add_argument("--dry-run", action="store_true")
-    run.add_argument("--limit", type=int)
-    run.add_argument("--machine-id")
-    run.add_argument("--max-edge", type=int, default=1024)
-    run.add_argument(
+    run_cmd.add_argument("--threads", type=_parse_threads, default="auto")
+    run_cmd.add_argument("--device", default="auto", help="auto, cpu, cuda, or cuda:N")
+    run_cmd.add_argument("--offline", action="store_true")
+    run_cmd.add_argument("--resume", action="store_true")
+    run_cmd.add_argument("--dry-run", action="store_true")
+    run_cmd.add_argument("--limit", type=int)
+    run_cmd.add_argument("--machine-id")
+    run_cmd.add_argument("--max-edge", type=int, default=1024)
+    run_cmd.add_argument(
         "--image-size",
         type=parse_image_size,
         help="Force exact WxH before inference (default: proportional --max-edge).",
     )
-    run.add_argument(
+    run_cmd.add_argument(
         "--image-quality",
         type=int,
         help="JPEG quality 1..95 for HTTP images (default: lossless PNG).",
     )
-    run.add_argument("--seed", type=int, default=20261026)
+    run_cmd.add_argument("--seed", type=int, default=20261026)
 
     report = commands.add_parser(
         "report", help="Report runs separately, without pooling different machines"
@@ -130,83 +144,62 @@ def _build_parser():
     unpack.add_argument("--destination", type=Path, required=True)
     unpack.add_argument("--contract", type=Path, default=DEFAULT_CONTRACT)
 
-    serve = commands.add_parser(
-        "clef-server", help="Download pinned weights and start a Clef-capable llama-server"
+    clef_cmd = commands.add_parser(
+        "clef-server",
+        help="Download pinned weights and start a Clef-capable llama-server",
     )
-    serve.add_argument("--weights", type=Path, default=ROOT / "benchmarks/configs/clef_weights.json")
-    serve.add_argument("--llama-server")
-    serve.add_argument("--host", default="127.0.0.1")
-    serve.add_argument("--port", type=int, default=11437)
-    serve.add_argument("--context", type=int, default=4096)
-    serve.add_argument("--threads", type=int, default=8)
-    serve.add_argument("--gpu-layers", type=int, default=0)
-    serve.add_argument("--metadata", type=Path, default=ROOT / ".artifacts/clef-server.json")
-    serve.add_argument("--dry-run", action="store_true")
+    clef_cmd.add_argument(
+        "--weights", type=Path, default=ROOT / "benchmarks/configs/clef_weights.json"
+    )
+    clef_cmd.add_argument("--llama-server")
+    clef_cmd.add_argument("--host", default="127.0.0.1")
+    clef_cmd.add_argument("--port", type=int, default=11437)
+    clef_cmd.add_argument("--context", type=int, default=4096)
+    clef_cmd.add_argument("--threads", type=int, default=8)
+    clef_cmd.add_argument("--gpu-layers", type=int, default=0)
+    clef_cmd.add_argument(
+        "--metadata", type=Path, default=ROOT / ".artifacts/clef-server.json"
+    )
+    clef_cmd.add_argument("--dry-run", action="store_true")
 
     return parser
 
 
-def _doctor(args):
-    """Validate the selected models, dataset, dependencies, and environment without inference."""
-    from .runner import environment, preflight
-
-    specs, manifest, issues = preflight(
-        load_json(args.config),
-        args.manifest,
-        load_json(args.contract),
-        args.data_root,
-        args.models,
-    )
-    return {
-        "status": "ready" if not issues else "needs-setup",
-        "models": [spec["id"] for spec in specs],
-        "events": len(manifest["items"]),
-        "issues": issues,
-        "environment": environment(),
-        "note": (
-            "No model load or inference; HTTP endpoint availability and protocol "
-            "support require a smoke run."
-        ),
-    }
-
-
-def _run_benchmark(args):
+def _run_benchmark(args: argparse.Namespace) -> dict[str, Any]:
     """Validate run-specific options and start the benchmark runner."""
     if args.max_edge < 1:
         raise ValueError("max-edge must be positive")
     if args.image_quality is not None and not 1 <= args.image_quality <= 95:
         raise ValueError("image-quality must be between 1 and 95")
-
-    from .runner import run
-
     return run(args)
 
 
-def _dispatch(args):
-    """Route parsed arguments to the requested command implementation."""
+def _dispatch(args: argparse.Namespace) -> tuple[dict[str, Any], int]:
+    """Route parsed arguments to the requested application use case."""
     if args.command == "doctor":
-        return _doctor(args), 0
+        return doctor_report(args), 0
     if args.command == "run":
         return _run_benchmark(args), 0
     if args.command == "report":
-        from .reporting.report import generate
-
         return {"report": generate(args.runs, args.output)}, 0
     if args.command == "pack-data":
-        result = pack_dataset(args.manifest, args.data_root, args.output, load_json(args.contract))
+        result = pack_dataset(
+            args.manifest, args.data_root, args.output, load_json(args.contract)
+        )
         return result, 0
     if args.command == "unpack-data":
-        manifest = unpack_dataset(args.bundle, args.destination, load_json(args.contract))
+        manifest = unpack_dataset(
+            args.bundle, args.destination, load_json(args.contract)
+        )
         return {"manifest": str(manifest)}, 0
     if args.command == "clef-server":
-        from .clef import serve
-
         return serve(args), 0
     raise ValueError(f"Unknown command: {args.command}")
 
 
-def main(argv=None):
-    """Parse command-line arguments, execute a command, and return its process status."""
+def main(argv: list[str] | None = None) -> int:
+    """Load ``.env``, parse arguments, execute a command, and return its status."""
+    load_dotenv()
     args = _build_parser().parse_args(argv)
     try:
         result, exit_code = _dispatch(args)

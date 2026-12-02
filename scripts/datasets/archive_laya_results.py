@@ -1,13 +1,20 @@
 """Assemble archived Laya inference results into a portable JSON record."""
-import json
+
+from __future__ import annotations
+
 from pathlib import Path
+import sys
 
-# Load metadata
-with open("benchmarks/datasets/vehicles/real_cars_metadata.json", encoding="utf-8") as f:
-    cars = json.load(f)
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
 
-# Accurate predictions from Laya Vision benchmark run
-laya_records = [
+from vision_bench.infrastructure.storage import (  # noqa: E402
+    ROOT as REPO_ROOT,
+    load_json,
+    write_json,
+)
+
+LAYA_RECORDS = [
     {"car": "Audi Tt Rs Coupe 2012", "filename": "real_audi_1.jpg", "presence": True, "presence_prob": 0.83, "pred_make": "audi", "exp_make": "audi", "make_correct": True, "pred_body": "coupe", "exp_body": "coupe", "body_correct": True, "latency_ms": 1608.2},
     {"car": "Dodge Dakota Club Cab 2007", "filename": "real_dodge_1.jpg", "presence": False, "presence_prob": 0.23, "pred_make": "toyota", "exp_make": "dodge", "make_correct": False, "pred_body": "suv", "exp_body": "truck", "body_correct": False, "latency_ms": 1755.9},
     {"car": "Ford F-450 Super Duty Crew Cab 2012", "filename": "real_ford_1.jpg", "presence": False, "presence_prob": 0.18, "pred_make": "ford", "exp_make": "ford", "make_correct": True, "pred_body": "truck", "exp_body": "truck", "body_correct": True, "latency_ms": 1534.1},
@@ -27,31 +34,41 @@ laya_records = [
     {"car": "Jeep Grand Cherokee Suv 2012", "filename": "real_jeep_1.jpg", "presence": False, "presence_prob": 0.27, "pred_make": "jeep", "exp_make": "jeep", "make_correct": True, "pred_body": "suv", "exp_body": "suv", "body_correct": True, "latency_ms": 1455.6},
     {"car": "Honda Odyssey Minivan 2012", "filename": "real_honda_1.jpg", "presence": False, "presence_prob": 0.26, "pred_make": "honda", "exp_make": "honda", "make_correct": True, "pred_body": "suv", "exp_body": "van", "body_correct": False, "latency_ms": 1424.1},
     {"car": "Jeep Liberty Suv 2012", "filename": "real_jeep_2.jpg", "presence": True, "presence_prob": 0.82, "pred_make": "jeep", "exp_make": "jeep", "make_correct": True, "pred_body": "suv", "exp_body": "suv", "body_correct": True, "latency_ms": 1439.7},
-    {"car": "Honda Accord Coupe 2012", "filename": "real_honda_2.jpg", "presence": False, "presence_prob": 0.15, "pred_make": "unknown", "exp_make": "honda", "make_correct": False, "pred_body": "coupe", "exp_body": "coupe", "body_correct": True, "latency_ms": 1433.4}
+    {"car": "Honda Accord Coupe 2012", "filename": "real_honda_2.jpg", "presence": False, "presence_prob": 0.15, "pred_make": "unknown", "exp_make": "honda", "make_correct": False, "pred_body": "coupe", "exp_body": "coupe", "body_correct": True, "latency_ms": 1433.4},
 ]
 
-synthetic_file = Path("benchmarks/results/model_comparisons/vision-cars-20261020T213744Z.json")
-synthetic_data = json.loads(synthetic_file.read_text()) if synthetic_file.exists() else None
 
-archive = {
-    "model": "thaitea/laya-vision",
-    "architecture": "SmolVLM-256M backbone + decision head",
-    "parameters": "201M",
-    "stanford_cars_benchmark": {
-        "num_samples": len(laya_records),
-        "presence_accuracy_threshold_0_5": 9 / 20,
-        "presence_accuracy_threshold_0_2": 19 / 20,
-        "make_accuracy": 11 / 20,
-        "body_type_accuracy": 11 / 20,
-        "mean_latency_ms": round(sum(r["latency_ms"] for r in laya_records) / len(laya_records), 1),
-        "results": laya_records
-    },
-    "synthetic_cars_benchmark": synthetic_data.get("summary") if synthetic_data else None,
-    "synthetic_details": synthetic_data.get("results") if synthetic_data else None
-}
+def build_archive(root: Path = REPO_ROOT) -> dict:
+    """Build the consolidated Laya benchmark archive dictionary."""
+    synthetic_file = root / "benchmarks/results/model_comparisons/vision-cars-20261020T213744Z.json"
+    synthetic_data = load_json(synthetic_file) if synthetic_file.is_file() else None
+    return {
+        "model": "thaitea/laya-vision",
+        "architecture": "SmolVLM-256M backbone + decision head",
+        "parameters": "201M",
+        "stanford_cars_benchmark": {
+            "num_samples": len(LAYA_RECORDS),
+            "presence_accuracy_threshold_0_5": 9 / 20,
+            "presence_accuracy_threshold_0_2": 19 / 20,
+            "make_accuracy": 11 / 20,
+            "body_type_accuracy": 11 / 20,
+            "mean_latency_ms": round(
+                sum(r["latency_ms"] for r in LAYA_RECORDS) / len(LAYA_RECORDS), 1
+            ),
+            "results": LAYA_RECORDS,
+        },
+        "synthetic_cars_benchmark": synthetic_data.get("summary") if synthetic_data else None,
+        "synthetic_details": synthetic_data.get("results") if synthetic_data else None,
+    }
 
-out_path = Path("benchmarks/results/model_comparisons/laya_vision_all_saved_results.json")
-with open(out_path, "w", encoding="utf-8") as f:
-    json.dump(archive, f, indent=2, ensure_ascii=False)
 
-print(f"Salvo arquivo consolidado com todas as métricas do Laya: {out_path}")
+def main() -> int:
+    """Write the consolidated Laya benchmark archive JSON."""
+    out_path = REPO_ROOT / "benchmarks/results/model_comparisons/laya_vision_all_saved_results.json"
+    write_json(out_path, build_archive())
+    print(f"Salvo arquivo consolidado com todas as métricas do Laya: {out_path}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -22,10 +22,10 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from vision_bench.adapters import SystemOneHTTP, VLLMOpenAI  # noqa: E402
-from vision_bench.adapters.image_encoding import encode_image  # noqa: E402
-from vision_bench.cli import main, parse_image_size  # noqa: E402
-from vision_bench.core import DEFAULT_CONTRACT, load_json, sha256  # noqa: E402
+from vision_bench.infrastructure.adapters import SystemOneHTTP, VLLMOpenAI  # noqa: E402
+from vision_bench.infrastructure.adapters.image_encoding import encode_image  # noqa: E402
+from vision_bench.infrastructure.storage import DEFAULT_CONTRACT, load_json, sha256  # noqa: E402
+from vision_bench.presentation.cli import main, parse_image_size  # noqa: E402
 
 _SPEC = importlib.util.spec_from_file_location(
     "test_all", ROOT / "scripts" / "test_all.py"

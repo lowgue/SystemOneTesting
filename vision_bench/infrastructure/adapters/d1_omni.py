@@ -43,7 +43,7 @@ class D1Omni(_TorchAdapter):
         self, image: Image.Image, domain: str
     ) -> tuple[dict[str, str], dict[str, Any]]:
         """Run one typed request and distribute its total latency across fields."""
-        from ..protocols import questions
+        from ...domain.contracts import questions
 
         question_map = questions(self.spec, self.contract, domain)
         self.synchronize()

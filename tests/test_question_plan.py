@@ -6,9 +6,10 @@ import importlib.util
 from types import SimpleNamespace
 from unittest import TestCase
 
-from vision_bench.core import ROOT, load_json, validate_manifest
-from vision_bench.protocols import item_contract, validate_question_plan
-from vision_bench.runner import _frozen_configuration
+from vision_bench.application.benchmark import frozen_configuration
+from vision_bench.application.dataset_bundle import validate_manifest
+from vision_bench.domain.contracts import item_contract, validate_question_plan
+from vision_bench.infrastructure.storage import ROOT, load_json
 
 
 _SPEC = importlib.util.spec_from_file_location(
@@ -111,7 +112,7 @@ class QuestionPlanTests(TestCase):
             seed=1,
         )
         specs = [{"id": "mock-model", "adapter": "mock"}]
-        _, _, frozen = _frozen_configuration(
+        _, _, frozen = frozen_configuration(
             args, specs, self.complexity, {"items": []}, [self.item]
         )
         self.assertEqual(frozen["questions_per_request"], 8)

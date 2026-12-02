@@ -11,16 +11,29 @@ from __future__ import annotations
 import argparse
 import concurrent.futures
 from functools import partial
-import hashlib
+import io
 import json
+from pathlib import Path
 import random
 import re
+import sys
 import time
+from typing import Any
 import urllib.error
 import urllib.parse
 import urllib.request
-from pathlib import Path
-from typing import Any
+
+from PIL import Image
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+
+from vision_bench.infrastructure.env import load_dotenv  # noqa: E402
+from vision_bench.infrastructure.storage import (  # noqa: E402
+    load_json,
+    sha256,
+    write_json,
+)
 
 ROOT = Path(__file__).resolve().parents[2]
 DATASET = "naufalso/stanford_cars"
@@ -121,8 +134,7 @@ def choose_rows(
     if count < 1 or per_make < 1 or per_class < 1 or scan_limit < 1:
         raise ValueError("count, per-make, per-class and scan-limit must be positive")
 
-    with EXISTING_METADATA.open(encoding="utf-8") as handle:
-        existing = {_canonical(item["full_name"]) for item in json.load(handle)}
+    existing = {_canonical(item["full_name"]) for item in load_json(EXISTING_METADATA)}
 
     first_page = _fetch_rows(0)
     total_rows = first_page["num_rows_total"]
@@ -178,9 +190,6 @@ def _download_one(item: dict[str, Any], image_dir: Path) -> dict[str, Any]:
         request = urllib.request.Request(item["image_url"], headers={"User-Agent": "SystemOneTesting/1.0"})
         with urllib.request.urlopen(request, timeout=60) as response:
             image_bytes = response.read()
-        from PIL import Image
-        import io
-
         with Image.open(io.BytesIO(image_bytes)) as image:
             image.convert("RGB").save(destination, format="JPEG", quality=95)
     return {
@@ -190,17 +199,8 @@ def _download_one(item: dict[str, Any], image_dir: Path) -> dict[str, Any]:
         "make": item["make"],
         "make_display": item["make_display"],
         "body_type": item["body_type"],
-        "sha256": _sha256(destination),
+        "sha256": sha256(destination),
     }
-
-
-def _sha256(path: Path) -> str:
-    """Return the SHA-256 digest of one downloaded image."""
-    digest = hashlib.sha256()
-    with path.open("rb") as image_file:
-        for chunk in iter(lambda: image_file.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 def _make_manifest(items: list[dict[str, Any]], seed: int) -> dict[str, Any]:
@@ -237,6 +237,7 @@ def _make_manifest(items: list[dict[str, Any]], seed: int) -> dict[str, Any]:
 
 def main() -> None:
     """Download selected images and write a validated-runner manifest."""
+    load_dotenv()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--count", type=int, default=40)
     parser.add_argument("--per-make", type=int, default=2)
@@ -280,11 +281,7 @@ def main() -> None:
             "color_is_not_annotated": True,
             "items": items,
         }
-    manifest_path.parent.mkdir(parents=True, exist_ok=True)
-    manifest_path.write_text(
-        json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
-        encoding="utf-8",
-    )
+    write_json(manifest_path, manifest)
     makers = sorted({item["make_display"] for item in items})
     models = len({item["class_name"] for item in items})
     print(f"Images: {image_dir}")

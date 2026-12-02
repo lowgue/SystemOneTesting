@@ -9,6 +9,8 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase
 
 
+from vision_bench.application.comparison import compare_runs, read_rows
+
 ROOT = Path(__file__).resolve().parents[1]
 _SPEC = importlib.util.spec_from_file_location(
     "smoke_compare", ROOT / "scripts" / "smoke_compare.py"
@@ -50,9 +52,9 @@ class SmokeCompareTests(TestCase):
             root = Path(directory)
             write_run(root / "baseline", [prediction("img-1", "yes", -0.2)])
             write_run(root / "candidate", [prediction("img-1", "yes", -0.2005)])
-            result = smoke_compare.compare_runs(
-                smoke_compare.read_rows(root / "baseline"),
-                smoke_compare.read_rows(root / "candidate"),
+            result = compare_runs(
+                read_rows(root / "baseline"),
+                read_rows(root / "candidate"),
                 1e-3,
             )
         self.assertTrue(result["ok"])
@@ -65,9 +67,9 @@ class SmokeCompareTests(TestCase):
             root = Path(directory)
             write_run(root / "baseline", [prediction("img-1", "yes", -0.2)])
             write_run(root / "candidate", [prediction("img-1", "no", -0.2)])
-            result = smoke_compare.compare_runs(
-                smoke_compare.read_rows(root / "baseline"),
-                smoke_compare.read_rows(root / "candidate"),
+            result = compare_runs(
+                read_rows(root / "baseline"),
+                read_rows(root / "candidate"),
                 1e-3,
             )
         self.assertFalse(result["ok"])
@@ -79,9 +81,9 @@ class SmokeCompareTests(TestCase):
             root = Path(directory)
             write_run(root / "baseline", [prediction("img-1", "yes", -0.2)])
             write_run(root / "candidate", [prediction("img-1", "yes", -0.5)])
-            result = smoke_compare.compare_runs(
-                smoke_compare.read_rows(root / "baseline"),
-                smoke_compare.read_rows(root / "candidate"),
+            result = compare_runs(
+                read_rows(root / "baseline"),
+                read_rows(root / "candidate"),
                 1e-3,
             )
         self.assertFalse(result["ok"])

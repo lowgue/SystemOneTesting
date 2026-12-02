@@ -7,32 +7,32 @@ only user-facing entry point.
 ```mermaid
 flowchart TD
   subgraph Presentation[Presentation layer]
-    CLI[vision_bench/cli.py]
-    Reports[vision_bench/reporting/]
+    CLI[vision_bench/presentation/cli.py]
+    Reports[vision_bench/presentation/reporting/]
   end
   subgraph Application[Application layer]
-    Runner[vision_bench/runner.py]
+    UseCases[vision_bench/application/]
   end
   subgraph Domain[Domain layer]
-    Rules[vision_bench/core.py and protocols.py]
+    Rules[vision_bench/domain/]
     Contracts[benchmarks/contracts/]
     Datasets[benchmarks/datasets/]
   end
   subgraph Infrastructure[Infrastructure layer]
-    Adapters[vision_bench/adapters/]
-    Clef[vision_bench/clef.py]
+    Infra[vision_bench/infrastructure/]
+    Adapters[vision_bench/infrastructure/adapters/]
     External[Model libraries and HTTP endpoints]
   end
-  CLI --> Runner
+  CLI --> UseCases
   CLI --> Reports
-  Runner --> Rules
-  Runner --> Adapters
-  Runner --> Reports
+  UseCases --> Rules
+  UseCases --> Infra
+  UseCases --> Adapters
   Rules --> Contracts
   Rules --> Datasets
   Adapters --> External
-  Clef --> External
-  Runner --> Results[benchmarks/results/]
+  Infra --> External
+  UseCases --> Results[benchmarks/results/]
   Reports --> Charts[charts/]
 ```
 
@@ -40,10 +40,10 @@ flowchart TD
 
 | Layer | Modules and data | Responsibility |
 |---|---|---|
-| Presentation | `vision_bench/cli.py`, `vision_bench/reporting/` | Parse commands and present benchmark results as reports and charts. |
-| Application | `vision_bench/runner.py` | Coordinate configuration, model adapters, dataset events, repetitions, and persisted runs. |
-| Domain | `vision_bench/core.py`, `vision_bench/protocols.py`, `benchmarks/contracts/` | Define validation, normalization, request/prompt semantics, and response rules. |
-| Infrastructure | `vision_bench/adapters/`, `vision_bench/clef.py` | Communicate with local model libraries, HTTP services, and the Clef server process. |
+| Presentation | `vision_bench/presentation/cli.py`, `vision_bench/presentation/reporting/` | Parse commands, load `.env`, and present benchmark results as reports and charts. |
+| Application | `vision_bench/application/` | Coordinate benchmark runs, dataset bundles, and smoke comparisons. |
+| Domain | `vision_bench/domain/`, `benchmarks/contracts/` | Pure validation, normalization, absence gate, request/prompt semantics, and fingerprinting. |
+| Infrastructure | `vision_bench/infrastructure/`, `vision_bench/infrastructure/adapters/` | `.env`, verified filesystem/JSON/SHA-256, GPU/runtime probing, processes, Clef server, and model adapters. |
 
 Dependencies flow from presentation and application toward domain rules. Domain
 modules do not import the CLI or model adapters. `runner.py` is the coordination

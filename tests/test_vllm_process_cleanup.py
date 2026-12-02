@@ -14,6 +14,8 @@ from unittest import TestCase
 from unittest.mock import MagicMock, patch
 
 
+from vision_bench.infrastructure import process as infra_process
+
 ROOT = Path(__file__).resolve().parents[1]
 _SPEC = importlib.util.spec_from_file_location(
     "test_all", ROOT / "scripts" / "test_all.py"
@@ -30,13 +32,14 @@ class StopProcessTreeTests(TestCase):
         process = MagicMock()
         process.pid = 4242
         process.wait.return_value = 0
+        process.poll.return_value = None
         calls = []
 
         with (
-            patch.object(test_all.os, "killpg", side_effect=lambda *args: calls.append(args[1])),
-            patch.object(test_all, "_process_group_exists", return_value=False),
+            patch.object(infra_process.os, "killpg", side_effect=lambda *args: calls.append(args[1])),
+            patch.object(infra_process, "_process_group_exists", return_value=False),
         ):
-            test_all.stop_process_tree(process)
+            infra_process.stop_process_tree(process)
 
         self.assertEqual(calls, [signal.SIGTERM])
         self.assertEqual(process.wait.call_count, 1)
@@ -45,6 +48,7 @@ class StopProcessTreeTests(TestCase):
         """Workers that keep the process group alive receive SIGKILL."""
         process = MagicMock()
         process.pid = 4242
+        process.poll.return_value = None
         process.wait.side_effect = [
             subprocess.TimeoutExpired(cmd="vllm", timeout=30),
             None,
@@ -52,16 +56,16 @@ class StopProcessTreeTests(TestCase):
         calls = []
 
         with (
-            patch.object(test_all.os, "killpg", side_effect=lambda *args: calls.append(args[1])),
-            patch.object(test_all, "_process_group_exists", return_value=True),
+            patch.object(infra_process.os, "killpg", side_effect=lambda *args: calls.append(args[1])),
+            patch.object(infra_process, "_process_group_exists", return_value=True),
             patch.object(
-                test_all.time,
+                infra_process.time,
                 "monotonic",
                 side_effect=[0, 0, 10, 10, 10, 10, 10, 10],
             ),
-            patch.object(test_all.time, "sleep"),
+            patch.object(infra_process.time, "sleep"),
         ):
-            test_all.stop_process_tree(process)
+            infra_process.stop_process_tree(process)
 
         self.assertEqual(calls, [signal.SIGTERM, signal.SIGKILL])
         self.assertEqual(process.wait.call_count, 2)
@@ -75,12 +79,12 @@ class GpuAvailabilityTests(TestCase):
         stderr = io.StringIO()
         with (
             patch.object(
-                test_all, "gpu_memory_usage_mib", return_value=(23568, 7610)
+                infra_process, "gpu_memory_usage_mib", return_value=(23568, 7610)
             ),
             patch("sys.stderr", stderr),
         ):
             with self.assertRaises(SystemExit) as context:
-                test_all.check_gpu_availability(False)
+                infra_process.check_gpu_availability(False)
 
         self.assertEqual(context.exception.code, 2)
         self.assertIn("ollama", stderr.getvalue())
@@ -90,11 +94,11 @@ class GpuAvailabilityTests(TestCase):
         """An operator can explicitly opt into sharing an occupied GPU."""
         with (
             patch.object(
-                test_all, "gpu_memory_usage_mib", return_value=(23568, 7610)
+                infra_process, "gpu_memory_usage_mib", return_value=(23568, 7610)
             ),
             patch("sys.stderr", io.StringIO()),
         ):
-            test_all.check_gpu_availability(True)
+            infra_process.check_gpu_availability(True)
 
 
 class ExternalServerTests(TestCase):
@@ -129,7 +133,7 @@ class ExternalServerTests(TestCase):
             with (
                 patch.object(test_all, "write_model_config"),
                 patch.object(test_all, "start_vllm_server") as start,
-                patch.object(test_all, "stop_server") as stop,
+                patch.object(test_all, "stop_process_tree") as stop,
                 patch.object(test_all, "start_gpu_monitor", return_value=None),
                 patch.object(test_all, "run", side_effect=complete_run),
             ):

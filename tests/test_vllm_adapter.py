@@ -14,8 +14,8 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from vision_bench.cli import main
-from vision_bench.core import DEFAULT_CONTRACT, sha256
+from vision_bench.infrastructure.storage import DEFAULT_CONTRACT, sha256
+from vision_bench.presentation.cli import main
 
 
 class VLLMAdapterTests(unittest.TestCase):

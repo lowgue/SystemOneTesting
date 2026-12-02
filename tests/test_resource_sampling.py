@@ -6,7 +6,7 @@ import subprocess
 from unittest import TestCase
 from unittest.mock import patch
 
-from vision_bench.runner import Resources, gpu_sample
+from vision_bench.infrastructure.gpu import Resources, gpu_sample
 
 
 class ResourceSamplingTests(TestCase):
@@ -18,8 +18,8 @@ class ResourceSamplingTests(TestCase):
             args=[], returncode=0, stdout="42, 12345\n", stderr=""
         )
         with (
-            patch("vision_bench.runner.shutil.which", return_value="/usr/bin/nvidia-smi"),
-            patch("vision_bench.runner.subprocess.run", return_value=result),
+            patch("vision_bench.infrastructure.gpu.shutil.which", return_value="/usr/bin/nvidia-smi"),
+            patch("vision_bench.infrastructure.gpu.subprocess.run", return_value=result),
         ):
             self.assertEqual(gpu_sample(), (42.0, 12345.0))
 
@@ -29,8 +29,8 @@ class ResourceSamplingTests(TestCase):
             args=[], returncode=0, stdout="unknown\n", stderr=""
         )
         with (
-            patch("vision_bench.runner.shutil.which", return_value="/usr/bin/nvidia-smi"),
-            patch("vision_bench.runner.subprocess.run", return_value=result),
+            patch("vision_bench.infrastructure.gpu.shutil.which", return_value="/usr/bin/nvidia-smi"),
+            patch("vision_bench.infrastructure.gpu.subprocess.run", return_value=result),
         ):
             self.assertEqual(gpu_sample(), (None, None))
 

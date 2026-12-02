@@ -8,17 +8,20 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+from pathlib import Path
 import random
 import re
+import sys
 import urllib.parse
 import urllib.request
-from pathlib import Path
 
 import numpy as np
 from PIL import Image
-from ultralytics import YOLO
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+
+from vision_bench.infrastructure.storage import load_json, write_json  # noqa: E402
 OUTPUT_DIR = ROOT / "benchmarks/datasets/vehicles/images/color_test"
 MANIFEST = ROOT / "benchmarks/datasets/historical/vehicles/car_color_test.json"
 SEED = 20261022
@@ -88,7 +91,7 @@ def _download_commons_supplement(color: str, folder: Path, minimum: int = 50) ->
     source = folder / "commons"
     source.mkdir(parents=True, exist_ok=True)
     metadata_path = source / "sources.json"
-    metadata = json.loads(metadata_path.read_text(encoding="utf-8")) if metadata_path.exists() else {}
+    metadata = load_json(metadata_path) if metadata_path.is_file() else {}
     if len(list(source.glob("*.jpg"))) >= minimum:
         return
     continuation = None
@@ -121,7 +124,7 @@ def _download_commons_supplement(color: str, folder: Path, minimum: int = 50) ->
                 "license": re.sub("<[^>]+>", "", ext.get("LicenseShortName", {}).get("value", "")),
                 "author": re.sub("<[^>]+>", "", ext.get("Artist", {}).get("value", "")),
             }
-        metadata_path.write_text(json.dumps(metadata, ensure_ascii=False, indent=2), encoding="utf-8")
+        write_json(metadata_path, metadata)
         continuation = page.get("continue")
         if not continuation:
             break
@@ -155,8 +158,9 @@ def car_detection(result) -> bool:
 
 
 def prepare(source_dir: Path, model_path: str, seed: int, per_color: int) -> list[dict]:
-    """Prepare prepare."""
+    """Filter vehicle images by color class and write the color test manifest."""
     import torch
+    from ultralytics import YOLO
 
     torch.set_num_threads(min(8, torch.get_num_threads()))
     detector = YOLO(model_path)
@@ -223,23 +227,26 @@ def prepare(source_dir: Path, model_path: str, seed: int, per_color: int) -> lis
                 }
                 supplemental = path.parent / "sources.json"
                 if supplemental.is_file():
-                    source_item = json.loads(supplemental.read_text(encoding="utf-8")).get(path.name)
+                    source_item = load_json(supplemental).get(path.name)
                     if source_item:
                         item.update(source_item)
                 manifest_items.append(item)
                 if accepted == per_color:
                     break
             print(f"{color}: {accepted}/{per_color}", flush=True)
-            MANIFEST.parent.mkdir(parents=True, exist_ok=True)
-            MANIFEST.write_text(json.dumps({
-                "dataset": "WandererGuy/vehicle-color-classification-dataset",
-                "source_url": "https://huggingface.co/datasets/WandererGuy/vehicle-color-classification-dataset",
-                "seed": seed, "samples_per_color": per_color,
-                "color_classes": list(SOURCE_GROUPS),
+            write_json(
+                MANIFEST,
+                {
+                    "dataset": "WandererGuy/vehicle-color-classification-dataset",
+                    "source_url": "https://huggingface.co/datasets/WandererGuy/vehicle-color-classification-dataset",
+                    "seed": seed,
+                    "samples_per_color": per_color,
+                    "color_classes": list(SOURCE_GROUPS),
                     "car_filter": "Ultralytics YOLO11n, COCO car class, confidence >= 0.25 and box >= 0.5% of image; near-duplicate average hash distance > 4",
-                "manual_non_car_exclusions": sorted(REJECTED_NON_CARS),
-                "items": manifest_items,
-            }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+                    "manual_non_car_exclusions": sorted(REJECTED_NON_CARS),
+                    "items": manifest_items,
+                },
+            )
             if accepted == per_color:
                 break
         if accepted < per_color:

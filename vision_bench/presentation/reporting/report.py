@@ -4,7 +4,7 @@ import csv
 import json
 from pathlib import Path
 import statistics
-from ..core import load_json, write_json
+from ...infrastructure.storage import load_json, write_json
 
 
 def _format_range(stats: dict, digits: int = 2) -> str:

@@ -9,7 +9,7 @@ from typing import Any
 
 from PIL import Image
 
-from ..core import ROOT
+from ..storage import ROOT
 from .transformers import _TorchAdapter
 
 def _encode_laya_images(
@@ -77,7 +77,7 @@ class Laya(_TorchAdapter):
         self, image: Image.Image, domain: str
     ) -> tuple[dict[str, str], dict[str, Any]]:
         """Send configured native questions and retain response timing metadata."""
-        from ..protocols import questions
+        from ...domain.contracts import questions
 
         question_map = questions(self.spec, self.contract, domain)
         response_answers: dict[str, Any] = {}

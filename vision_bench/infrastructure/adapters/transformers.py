@@ -8,7 +8,7 @@ from typing import Any
 
 from PIL import Image
 
-from ..core import normalize_text
+from ...domain.normalization import normalize_text
 from .base import MockAdapter
 
 class _TorchAdapter(MockAdapter):
@@ -66,7 +66,7 @@ class BLIP(_TorchAdapter):
         """Run prompts in configured batches and normalize each decoded answer."""
         import torch
 
-        from ..protocols import prompts
+        from ...domain.contracts import prompts
 
         prompt_map = prompts(self.spec, self.contract, domain)
         keys = list(prompt_map)

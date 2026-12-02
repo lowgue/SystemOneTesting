@@ -2,16 +2,23 @@
 
 from __future__ import annotations
 
-import hashlib
-import json
 from pathlib import Path
+import sys
 from typing import Any, Iterable
 
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
 
-ROOT = Path(__file__).resolve().parents[1]
-HISTORICAL_DATASETS = ROOT / "benchmarks/datasets/historical"
-HISTORICAL_CONTRACT_PATH = ROOT / "benchmarks/contracts/historical_tasks_v1.json"
-BASE_CONTRACT_PATH = ROOT / "benchmarks/contracts/description_ollama_v1.json"
+from vision_bench.infrastructure.storage import (  # noqa: E402
+    ROOT as REPO_ROOT,
+    load_json,
+    sha256,
+    write_json,
+)
+
+HISTORICAL_DATASETS = REPO_ROOT / "benchmarks/datasets/historical"
+HISTORICAL_CONTRACT_PATH = REPO_ROOT / "benchmarks/contracts/historical_tasks_v1.json"
+BASE_CONTRACT_PATH = REPO_ROOT / "benchmarks/contracts/description_ollama_v1.json"
 
 DESTINATIONS = {
     "color-all": "vehicles/color-all.json",
@@ -56,20 +63,9 @@ TASKS = (
 )
 
 
-def _read_json(path: Path) -> dict[str, Any]:
-    """Read a JSON object from disk using UTF-8 encoding."""
-    return json.loads(path.read_text(encoding="utf-8"))
-
-
-def _write_json(path: Path, value: dict[str, Any]) -> None:
-    """Write a consistently formatted JSON object and create its parent folder."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-
-
 def _build_historical_contract() -> dict[str, Any]:
     """Create the historical taxonomy contract without changing the current contract."""
-    contract = _read_json(BASE_CONTRACT_PATH)
+    contract = load_json(BASE_CONTRACT_PATH)
     contract["name"] = "historical-tasks-v1"
     contract["label_policy"] = (
         "Historical task taxonomy: hatchback canonicalized as hatch; pickup remains "
@@ -87,15 +83,14 @@ def _build_historical_contract() -> dict[str, Any]:
     return contract
 
 
-def _labels_for_row(
-    row: dict[str, Any],
-    kind: str,
-) -> tuple[str, dict[str, str]]:
+def _labels_for_row(row: dict[str, Any], kind: str) -> tuple[str, dict[str, str]]:
     """Select the domain and canonical labels represented by one source row."""
     task = row.get("task")
     domain = row.get(
         "domain",
-        "person" if kind == "person" or task in {"helmet", "carrying", "clothing"} else "vehicle",
+        "person"
+        if kind == "person" or task in {"helmet", "carrying", "clothing"}
+        else "vehicle",
     )
 
     if kind == "color":
@@ -131,16 +126,16 @@ def _transform_item(
     relative_path = row.get("rel_path") or (
         "benchmarks/datasets/vehicles/images/stanford_cars/" + row["filename"]
     )
-    image_path = ROOT / relative_path
+    image_path = REPO_ROOT / relative_path
     if not image_path.is_file():
         raise ValueError(f"Missing image: {relative_path}")
 
-    item = {
+    item: dict[str, Any] = {
         "id": row.get("id", image_path.name),
         "domain": domain,
         "filename": image_path.name,
         "rel_path": relative_path,
-        "sha256": hashlib.sha256(image_path.read_bytes()).hexdigest(),
+        "sha256": sha256(image_path),
         "annotations": labels,
     }
     if set(labels) == set(questions):
@@ -172,14 +167,12 @@ def _save_dataset(
 ) -> Path:
     """Validate source rows and write a versioned historical dataset document."""
     items = [_transform_item(row, kind, contract) for row in rows]
-    source_relative_path = source_manifest.relative_to(ROOT).as_posix()
-    source_digest = hashlib.sha256(source_manifest.read_bytes()).hexdigest()
     document = {
         "schema_version": 1,
         "name": name,
         "label_status": "exploratory_historical_unadjudicated",
-        "source_manifest": source_relative_path,
-        "source_manifest_sha256": source_digest,
+        "source_manifest": source_manifest.relative_to(REPO_ROOT).as_posix(),
+        "source_manifest_sha256": sha256(source_manifest),
         "required_contract": "historical",
         "note": (
             "Gabaritos históricos exploratórios. Imagens derivadas compartilham grupo; "
@@ -189,14 +182,13 @@ def _save_dataset(
         "items": items,
     }
     destination = HISTORICAL_DATASETS / DESTINATIONS[key]
-    _write_json(destination, document)
+    write_json(destination, document)
     return destination
 
 
 def _manifest_for_task(number: int) -> Path:
     """Find the source manifest for one numbered historical task."""
-    pattern = f"test_{number}_*manifest.json"
-    matches = sorted(HISTORICAL_DATASETS.rglob(pattern))
+    matches = sorted(HISTORICAL_DATASETS.rglob(f"test_{number}_*manifest.json"))
     if len(matches) != 1:
         raise FileNotFoundError(
             f"Expected one source manifest for task {number}; found {len(matches)}"
@@ -208,7 +200,7 @@ def _prepare_task_datasets(contract: dict[str, Any]) -> None:
     """Convert task manifests and split the vehicle-color set by evaluation use."""
     for number, kind, key, name in TASKS:
         manifest_path = _manifest_for_task(number)
-        manifest = _read_json(manifest_path)
+        manifest = load_json(manifest_path)
         rows = manifest.get("items", manifest.get("images", []))
         if manifest.get("question_en"):
             rows = [
@@ -236,7 +228,7 @@ def _prepare_task_datasets(contract: dict[str, Any]) -> None:
 def _prepare_stanford_dataset(contract: dict[str, Any]) -> None:
     """Normalize the selected Stanford Cars sample as a historical dataset."""
     manifest_path = HISTORICAL_DATASETS / "vehicles/stanford_cars_sample.json"
-    manifest = _read_json(manifest_path)
+    manifest = load_json(manifest_path)
     _save_dataset(
         "stanford",
         "Stanford Cars: marca e carroceria",
@@ -247,13 +239,14 @@ def _prepare_stanford_dataset(contract: dict[str, Any]) -> None:
     )
 
 
-def main() -> None:
+def main() -> int:
     """Write the historical contract and all normalized historical datasets."""
     contract = _build_historical_contract()
-    _write_json(HISTORICAL_CONTRACT_PATH, contract)
+    write_json(HISTORICAL_CONTRACT_PATH, contract)
     _prepare_task_datasets(contract)
     _prepare_stanford_dataset(contract)
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

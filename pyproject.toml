@@ -10,7 +10,7 @@ requires-python = ">=3.12"
 dependencies = ["Pillow>=12.3,<13", "numpy>=2.5,<3", "psutil>=7.2,<8", "matplotlib>=3.11,<4"]
 
 [project.scripts]
-vision-bench = "vision_bench.cli:main"
+vision-bench = "vision_bench.presentation.cli:main"
 
 [tool.setuptools.packages.find]
 include = ["vision_bench*"]

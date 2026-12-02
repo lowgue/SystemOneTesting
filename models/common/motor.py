@@ -19,9 +19,9 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from vision_bench.adapters import create_adapter
-from vision_bench.core import load_json, write_json
-from vision_bench.protocols import PROFILES
+from vision_bench.domain.contracts import PROFILES
+from vision_bench.infrastructure.adapters import create_adapter
+from vision_bench.infrastructure.storage import load_json, write_json
 from .metricas import imprimir_tabela_resumo, intervalo_wilson_95, resumir_latencias
 from .model_specs import obter_spec_modelo
 

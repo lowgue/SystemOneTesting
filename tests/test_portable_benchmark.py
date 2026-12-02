@@ -18,10 +18,13 @@ from PIL import Image
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
-from vision_bench.adapters import SystemOneHTTP,endpoint
-from vision_bench.cli import main
-from vision_bench.core import DEFAULT_CONTRACT,load_json,sha256,validate_manifest,pack_dataset,unpack_dataset,finalize,normalize_text
-from vision_bench.runner import validate_config,preflight
+from vision_bench.application.benchmark import preflight
+from vision_bench.application.dataset_bundle import pack_dataset, unpack_dataset, validate_manifest
+from vision_bench.domain.contracts import validate_config
+from vision_bench.domain.normalization import finalize, normalize_text
+from vision_bench.infrastructure.adapters import SystemOneHTTP, endpoint
+from vision_bench.infrastructure.storage import DEFAULT_CONTRACT, load_json, sha256
+from vision_bench.presentation.cli import main
 
 
 class PortableTests(unittest.TestCase):
@@ -78,7 +81,7 @@ class PortableTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'import the dataset bundle'):validate_manifest(self.manifest,self.root,self.contract)
     def test_dry_run_does_not_create_output_or_load_adapter(self):
         """Verify that dry run does not create output or load adapter."""
-        with patch('vision_bench.runner.create_adapter',side_effect=AssertionError('must not load')):
+        with patch('vision_bench.application.benchmark.create_adapter',side_effect=AssertionError('must not load')):
             code,_,error=self.invoke(['run',*self.common(),'--output',str(self.root/'run'),'--dry-run'])
         self.assertEqual(code,0,error);self.assertFalse((self.root/'run').exists())
     def test_full_cli_resume_and_report(self):

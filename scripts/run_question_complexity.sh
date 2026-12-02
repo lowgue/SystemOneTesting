@@ -5,6 +5,9 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
+# shellcheck source=scripts/_common.sh
+source "scripts/_common.sh"
+load_repo_env "$PWD"
 
 export PYTHON312="${PYTHON312:-$(uv python find 3.12)}"
 export REPETITIONS="${REPETITIONS:-3}"

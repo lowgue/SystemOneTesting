@@ -1,10 +1,15 @@
-"""Prompt profiles and request diagnostics for visual model evaluations."""
+"""Contract rules, model configuration validation, and prompt/question protocols."""
+
+from __future__ import annotations
 
 from copy import deepcopy
 import json
 import re
-from typing import Any
+from typing import Any, Iterable
 
+KNOWN_ADAPTERS = frozenset(
+    {"mock", "systemone_http", "vllm_openai", "blip", "laya", "d1_omni"}
+)
 
 PROFILES = {
     "blip": [
@@ -76,12 +81,63 @@ DESCRIPTIONS = {
 }
 
 
-def expand_specs(specs, mode):
+def validate_config(
+    config: dict[str, Any],
+    selected: Iterable[str] | None = None,
+    supported_adapters: Iterable[str] | None = None,
+) -> list[dict[str, Any]]:
+    """Validate model IDs, adapter names, revisions, and credential settings."""
+    specs = config.get("models", [])
+    model_ids = {spec["id"] for spec in specs}
+    if not specs or len(model_ids) != len(specs):
+        raise ValueError("Config needs models with unique IDs")
+
+    if selected:
+        selected_set = set(selected)
+        unknown_ids = selected_set - model_ids
+        if unknown_ids:
+            raise ValueError(f"Unknown model IDs: {sorted(unknown_ids)}")
+        specs = [spec for spec in specs if spec["id"] in selected_set]
+
+    allowed_adapters = set(supported_adapters or KNOWN_ADAPTERS)
+    for spec in specs:
+        model_id = spec["id"]
+        if not re.fullmatch(r"[A-Za-z0-9_.-]+", model_id):
+            raise ValueError("Model ID must be a filename-safe label")
+
+        adapter = spec["adapter"]
+        if adapter not in allowed_adapters and not adapter.startswith("python:"):
+            raise ValueError(f"Unsupported adapter: {adapter}")
+
+        credential_fields = ["token", "api_key", "password", "authorization"]
+        if any(field in spec for field in credential_fields):
+            raise ValueError(
+                "Use token_env, never literal credentials in the configuration"
+            )
+
+        local_hub_adapters = {"blip", "laya", "d1_omni"}
+        if adapter in local_hub_adapters and not re.fullmatch(
+            r"[a-f0-9]{40}", spec.get("revision", "")
+        ):
+            raise ValueError("Pin local Hub models to a full commit SHA")
+
+        token_env = spec.get("token_env")
+        if token_env and not re.fullmatch(r"[A-Z_][A-Z0-9_]*", token_env):
+            raise ValueError("token_env must name an environment variable")
+
+        image_encoding = spec.get("image_encoding", "data_url")
+        if image_encoding not in {"data_url", "base64"}:
+            raise ValueError("image_encoding must be data_url or base64")
+
+    return specs
+
+
+def expand_specs(specs: list[dict[str, Any]], mode: str) -> list[dict[str, Any]]:
     """Expand each model into the prompt profiles selected by ``mode``."""
     if mode not in MODES:
         raise ValueError("Comparação inválida.")
 
-    expanded = []
+    expanded: list[dict[str, Any]] = []
     for spec in specs:
         profiles = PROFILES.get(spec["adapter"])
         if not profiles or mode == "baseline":
@@ -89,7 +145,11 @@ def expand_specs(specs, mode):
             continue
 
         for profile in profiles:
-            if profile["group"] != "baseline" and mode != "all" and profile["group"] != mode:
+            if (
+                profile["group"] != "baseline"
+                and mode != "all"
+                and profile["group"] != mode
+            ):
                 continue
             expanded.append(
                 dict(
@@ -141,12 +201,7 @@ def _fields_for_item(
 def item_contract(
     contract: dict[str, Any], item: dict[str, Any], question_plan: int | None = None
 ) -> dict[str, Any]:
-    """Return a contract narrowed to the fields required by one manifest item.
-
-    ``question_plan`` overrides ``task_fields`` and ``task_field`` so a sweep can
-    force 2, 4, 8, or 16 questions per request. Without a plan, the previous
-    item-driven selection is preserved.
-    """
+    """Return a contract narrowed to the fields required by one manifest item."""
     result = deepcopy(contract)
     domain = result["domains"][item["domain"]]
     fields = _fields_for_item(contract, item, question_plan)
@@ -164,7 +219,9 @@ def item_contract(
     return result
 
 
-def questions(spec, contract, domain):
+def questions(
+    spec: dict[str, Any], contract: dict[str, Any], domain: str
+) -> dict[str, Any]:
     """Build the model-specific question choices for a domain."""
     result = deepcopy(contract["domains"][domain]["questions"])
     if spec.get("profile") == "native_descriptive":
@@ -176,9 +233,11 @@ def questions(spec, contract, domain):
     return result
 
 
-def prompts(spec, contract, domain):
+def prompts(
+    spec: dict[str, Any], contract: dict[str, Any], domain: str
+) -> dict[str, str]:
     """Build the free text prompt variants requested by a model profile."""
-    result = {}
+    result: dict[str, str] = {}
     profile = spec.get("profile", "short_open")
     domain_contract = contract["domains"][domain]
 
@@ -191,7 +250,11 @@ def prompts(spec, contract, domain):
                 DESCRIPTIONS.get(choice, f"{label}: visible {label.lower()}")
                 for choice, label in choices.items()
             )
-            prompt += " Choose the visible attribute from: " + descriptions + ". Return one label."
+            prompt += (
+                " Choose the visible attribute from: "
+                + descriptions
+                + ". Return one label."
+            )
         elif profile == "structured_json":
             prompt += (
                 ' Return only a JSON object with exactly one key: {"'
@@ -204,7 +267,9 @@ def prompts(spec, contract, domain):
     return result
 
 
-def describe(spec, contract, domain):
+def describe(
+    spec: dict[str, Any], contract: dict[str, Any], domain: str
+) -> dict[str, Any]:
     """Describe one model protocol and its observable evaluation metrics."""
     adapter = spec["adapter"]
     model_questions = questions(spec, contract, domain)
@@ -218,7 +283,7 @@ def describe(spec, contract, domain):
             if profile == "structured_json"
             else "Texto gerado e normalizado"
         )
-        request = {
+        request: dict[str, Any] = {
             "images": ["<imagem RGB, sem dados binários neste exemplo>"],
             "text": prompts(spec, contract, domain),
         }
@@ -250,7 +315,11 @@ def describe(spec, contract, domain):
         "adapter": adapter,
         "base_model": spec.get("base_model", spec["id"]),
         "profile": profile,
-        "question_type": "Texto livre VQA" if adapter == "blip" else "choice: alternativas estruturadas",
+        "question_type": (
+            "Texto livre VQA"
+            if adapter == "blip"
+            else "choice: alternativas estruturadas"
+        ),
         "output_format": output_format,
         "request_mode": (
             "Uma chamada por atributo"
@@ -285,36 +354,46 @@ def describe(spec, contract, domain):
     }
 
 
-def _normalize_answer(value):
+def _normalize_answer(value: Any) -> str:
     """Normalize answer text for adherence and ambiguity checks."""
     return re.sub(r"[^a-z0-9]+", " ", str(value).lower()).strip()
 
 
-def _text_diagnostics(value, choices):
+def _text_diagnostics(value: Any, choices: dict[str, str]) -> tuple[bool, bool]:
     """Measure whether free text matches allowed labels and contains competing labels."""
     normalized = _normalize_answer(value)
-    adherent = normalized in {_normalize_answer(item) for item in [*choices, *choices.values()]}
+    adherent = normalized in {
+        _normalize_answer(item) for item in [*choices, *choices.values()]
+    }
 
-    # Exclude nested class names such as "truck" inside "pickup truck".
     hits = {
         key
         for key, label in choices.items()
-        if re.search(r"(?<!\w)" + re.escape(_normalize_answer(label)) + r"(?!\w)", normalized)
+        if re.search(
+            r"(?<!\w)" + re.escape(_normalize_answer(label)) + r"(?!\w)",
+            normalized,
+        )
     }
     hits = {
         key
         for key in hits
         if not any(
-            key != other and _normalize_answer(choices[key]) in _normalize_answer(choices[other])
+            key != other
+            and _normalize_answer(choices[key]) in _normalize_answer(choices[other])
             for other in hits
         )
     }
     return adherent, len(hits) > 1
 
 
-def output_diagnostics(spec, contract, domain, raw):
+def output_diagnostics(
+    spec: dict[str, Any],
+    contract: dict[str, Any],
+    domain: str,
+    raw: dict[str, Any],
+) -> dict[str, dict[str, bool]]:
     """Measure formatting, answer adherence and ambiguity per question."""
-    result = {}
+    result: dict[str, dict[str, bool]] = {}
     for key, question in contract["domains"][domain]["questions"].items():
         if spec["adapter"] == "blip":
             value = raw.get(key, "")

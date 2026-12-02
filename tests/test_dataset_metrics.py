@@ -1,8 +1,8 @@
 """Quality uses independent first-pass events; repetitions only affect performance."""
 import copy
 import unittest
-from vision_bench.core import ROOT,load_json
-from vision_bench.reporting.dataset_metrics import evaluate, field_scores
+from vision_bench.infrastructure.storage import ROOT, load_json
+from vision_bench.presentation.reporting.dataset_metrics import evaluate, field_scores
 
 
 class DatasetMetricsTests(unittest.TestCase):

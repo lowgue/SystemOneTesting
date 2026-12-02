@@ -1,4 +1,4 @@
-"""Download pinned Clef weights and manage a compatible local server process."""
+"""Download pinned Clef weights and manage a compatible local llama-server process."""
 
 from __future__ import annotations
 
@@ -11,20 +11,15 @@ from typing import Any
 
 import psutil
 
-from .core import load_json, sha256, write_json
-
+from .process import stop_process_tree
+from .storage import load_json, sha256, write_json
 
 DEFAULT_OLLAMA_SERVER = Path("/usr/local/lib/ollama/llama-server")
 LOCAL_SERVER_HOSTS = {"127.0.0.1", "localhost", "::1"}
 
 
 def serve(args: Any) -> dict[str, Any]:
-    """Launch the configured server and record its process and pinned weights.
-
-    Dry-run mode validates settings and returns the command without downloading
-    model files or starting a process. Normal mode blocks until the server exits
-    or the user interrupts it.
-    """
+    """Launch the configured server and record its process and pinned weights."""
     weights = load_json(args.weights)
     executable = _resolve_server_executable(args.llama_server)
     _validate_server_settings(args)
@@ -61,7 +56,7 @@ def serve(args: Any) -> dict[str, Any]:
     runtime_version = _server_version(executable)
     metadata_path = Path(args.metadata).resolve()
     metadata_path.parent.mkdir(parents=True, exist_ok=True)
-    process = subprocess.Popen(command)
+    process = subprocess.Popen(command, start_new_session=True)
 
     try:
         _write_process_metadata(
@@ -85,10 +80,10 @@ def serve(args: Any) -> dict[str, Any]:
                 "check Clef support and memory"
             )
     except KeyboardInterrupt:
-        _stop_process(process)
+        stop_process_tree(process, timeout=15)
     finally:
         if process.poll() is None:
-            _stop_process(process)
+            stop_process_tree(process, timeout=15)
 
     return {"status": "server-stopped", "metadata": str(metadata_path)}
 
@@ -163,7 +158,7 @@ def _download_weights(
     weights: dict[str, Any],
 ) -> dict[str, dict[str, Any]]:
     """Download every pinned file and verify its SHA-256 before launch."""
-    files = {}
+    files: dict[str, dict[str, Any]] = {}
     for info in weights["files"]:
         process = subprocess.run(
             [
@@ -193,8 +188,12 @@ def _download_weights(
 
 def _model_paths(files: dict[str, dict[str, Any]]) -> tuple[str, str]:
     """Return the model and projector paths from downloaded file metadata."""
-    model = next(value["path"] for name, value in files.items() if not name.startswith("mmproj"))
-    projector = next(value["path"] for name, value in files.items() if name.startswith("mmproj"))
+    model = next(
+        value["path"] for name, value in files.items() if not name.startswith("mmproj")
+    )
+    projector = next(
+        value["path"] for name, value in files.items() if name.startswith("mmproj")
+    )
     return model, projector
 
 
@@ -231,15 +230,3 @@ def _write_process_metadata(
         "endpoint": f"http://{args.host}:{args.port}/v1/systemone",
     }
     write_json(metadata_path, metadata)
-
-
-def _stop_process(process: subprocess.Popen[Any]) -> None:
-    """Ask the server to stop and force termination after a short grace period."""
-    if process.poll() is not None:
-        return
-    process.terminate()
-    try:
-        process.wait(timeout=15)
-    except subprocess.TimeoutExpired:
-        process.kill()
-        process.wait()

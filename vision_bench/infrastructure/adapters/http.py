@@ -66,7 +66,7 @@ class SystemOneHTTP(MockAdapter):
         self, image: Image.Image, domain: str
     ) -> tuple[dict[str, str], dict[str, Any]]:
         """Encode an image, issue one request, and normalize the returned choices."""
-        from ..protocols import questions
+        from ...domain.contracts import questions
 
         encoded_image, mime_subtype = encode_image(image, self.image_quality)
         if self.spec.get("image_encoding") == "base64":
