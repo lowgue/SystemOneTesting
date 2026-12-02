@@ -15,6 +15,7 @@ Nenhuma funcionalidade, correção de bug ou refatoração deve ser implementada
 | [003-benchmark-engine](003-benchmark-engine.md) | Motor de benchmark, contratos e relatórios | `implemented` | Contratos, normalização, pré-processamento de imagem, retomada e métricas |
 | [004-scripts-and-tests](004-scripts-and-tests.md) | Simplificação dos scripts e cobertura de testes | `implemented` | Scripts Python/Shell enxutos reutilizando `vision_bench` e testados isoladamente |
 | [005-backlog](005-backlog.md) | Backlog e evoluções pendentes | `proposed` | Itens planejados que ainda não devem ser assumidos como implementados |
+| [006-image-size-sweep-experiments](006-image-size-sweep-experiments.md) | Varredura de tamanho de imagem (serial e batch) | `implemented` | Scripts de experimento com CSV incremental e amostragem de CPU/GPU |
 
 ## Ciclo de trabalho (Spec-Driven)
 
