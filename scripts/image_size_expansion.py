@@ -7,7 +7,15 @@ import time
 import urllib.request
 from PIL import Image
 
-image_path = sys.argv[1]  # ex.: benchmarks/datasets/vehicles/images/cars/real_bmw_1.jpg
+if len(sys.argv) < 2:
+    print(
+        "Uso: python3 scripts/image_size_expansion.py <caminho-da-imagem>\n"
+        "Ex.: python3 scripts/image_size_expansion.py "
+        "benchmarks/datasets/vehicles/images/cars/real_bmw_1.jpg"
+    )
+    raise SystemExit(1)
+
+image_path = sys.argv[1]
 url = "http://127.0.0.1:8000/v1/systemone"
 
 for size in range(100, 1001, 100):
