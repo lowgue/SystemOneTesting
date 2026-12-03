@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 import sys
+from typing import Any
+import urllib.error
+import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -11,6 +15,30 @@ sys.path.insert(0, str(ROOT))
 from vision_bench.application.image_size_sweep import run_cli  # noqa: E402
 
 PROGRAM = "image_size_expansion.py"
+
+
+def send_request(url: str, payload: dict[str, Any], timeout_s: float) -> dict[str, Any]:
+    """Send one System One / Clef HTTP POST request (editable per script)."""
+    # Edite o payload aqui se quiser alterar model, state, questions, etc.:
+    body = {
+        "model": payload["model"],
+        "state": payload["state"],
+        "images": payload["images"],
+        "questions": payload["questions"],
+    }
+    request = urllib.request.Request(
+        url,
+        data=json.dumps(body).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=timeout_s) as response:
+            return json.load(response)
+    except urllib.error.URLError as error:
+        raise RuntimeError(f"Falha ao conectar em {url}: {error.reason}") from None
+    except (TimeoutError, OSError) as error:
+        raise RuntimeError(f"Falha ao consultar {url} em até {timeout_s:.0f}s: {error}") from None
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -24,6 +52,7 @@ def main(argv: list[str] | None = None) -> int:
             "Varredura serial de tamanho de imagem (100..1000 px, passo 100) "
             "com CSV e métricas de CPU/GPU."
         ),
+        request_fn=send_request,
     )
 
 

@@ -165,11 +165,16 @@ class Resources:
     """Sample CPU, resident memory, and GPU use during one measured operation."""
 
     def __init__(
-        self, server_pid: int | None = None, sample_gpu: bool = True, device: int = 0
+        self,
+        server_pid: int | None = None,
+        sample_gpu: bool = True,
+        device: int = 0,
+        system_wide: bool = False,
     ) -> None:
-        """Initialize the process set and optional GPU sampler for one operation."""
-        self.processes = [psutil.Process()]
-        if server_pid is not None:
+        """Initialize the process set (or system-wide mode) and optional GPU sampler."""
+        self._system_wide = system_wide
+        self.processes = [] if system_wide else [psutil.Process()]
+        if not system_wide and server_pid is not None:
             server_process = psutil.Process(int(server_pid))
             self.processes.extend(
                 [server_process, *server_process.children(recursive=True)]
@@ -193,7 +198,10 @@ class Resources:
         self.thread = threading.Thread(target=self.poll, daemon=True)
 
     def cpu(self) -> float:
-        """Return accumulated CPU time for the monitored processes."""
+        """Return accumulated CPU time for the monitored processes or whole system."""
+        if self._system_wide:
+            times = psutil.cpu_times()
+            return float(times.user + times.system)
         total_cpu_seconds = 0.0
         for process in self.processes:
             try:
@@ -204,7 +212,9 @@ class Resources:
         return total_cpu_seconds
 
     def rss(self) -> int:
-        """Return the combined resident memory of the monitored processes."""
+        """Return resident memory of monitored processes or system-wide used RAM."""
+        if self._system_wide:
+            return int(psutil.virtual_memory().used)
         total_rss_bytes = 0
         for process in self.processes:
             try:

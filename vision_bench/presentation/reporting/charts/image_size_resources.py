@@ -11,6 +11,7 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+from matplotlib.ticker import MultipleLocator
 
 
 @dataclass(frozen=True)
@@ -174,8 +175,7 @@ def plot_resources_by_size(
     fig, axes = plt.subplots(
         4,
         1,
-        figsize=(12, 11),
-        sharex=True,
+        figsize=(12, 13),
         gridspec_kw={"height_ratios": [1.4, 1.0, 1.0, 1.0]},
     )
     fig.suptitle(
@@ -230,8 +230,9 @@ def plot_resources_by_size(
             color=color,
             rounds_label=rounds_label,
         )
+        ax.xaxis.set_major_locator(MultipleLocator(50))
+        ax.set_xlabel("Resolução da imagem (largura × altura)")
 
-    axes[-1].set_xlabel("Resolução da imagem (largura × altura)")
     fig.tight_layout(rect=[0, 0, 1, 0.97])
     fig.savefig(target, dpi=150)
     plt.close(fig)

@@ -32,7 +32,7 @@ Todos são wrappers finos sobre `vision_bench.application.image_size_sweep`.
   - Lote serial: amostragem por requisição, `resource_scope=client`.
   - Lote concorrente: amostragem compartilhada do lote, `resource_scope=client_batch_shared`.
   - Campos: `cpu_pct_mean`, `cpu_pct_peak`, `cpu_s`, `rss_peak_mib`, `resource_samples`, `gpu_util_mean`, `gpu_util_peak`, `gpu_mem_peak_mib`.
-  - `--server-pid` inclui o processo do servidor local na amostragem de CPU/RSS do cliente.
+  - A varredura usa `Resources(..., system_wide=True)` para medir CPU e RAM do sistema inteiro (além da GPU via `nvidia-smi`).
 
 ## CSV
 

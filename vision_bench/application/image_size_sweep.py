@@ -26,17 +26,18 @@ from pathlib import Path
 import sys
 import time
 from typing import Any, Callable, Sequence, TextIO
-import urllib.error
-import urllib.request
 
 from PIL import Image
 
+from ..infrastructure.adapters.systemone import (
+    DEFAULT_MODEL,
+    DEFAULT_URL,
+    send_systemone_request,
+)
 from ..infrastructure.env import load_dotenv
 from ..infrastructure.gpu import Resources
 from ..infrastructure.storage import ROOT, sha256
 
-DEFAULT_URL = "http://127.0.0.1:8000/v1/systemone"
-DEFAULT_MODEL = "Cloudflare/clef-flash"
 DEFAULT_STATE = "Describe only the visible attributes of the target in this image."
 DEFAULT_QUALITY = 50
 DEFAULT_TIMEOUT_S = 60.0
@@ -139,36 +140,6 @@ def encode_image(image_path: Path, size: int, quality: int) -> tuple[str, float]
     encoded = base64.b64encode(buffer.getvalue()).decode("ascii")
     elapsed_ms = (time.perf_counter() - started) * 1000
     return f"data:image/jpeg;base64,{encoded}", elapsed_ms
-
-
-def send_systemone_request(
-    url: str, payload: dict[str, Any], timeout_s: float
-) -> dict[str, Any]:
-    """POST one payload and return the decoded JSON response.
-
-    Raises ``RuntimeError`` with an actionable message when the endpoint is
-    unreachable, which is the most common failure for a missing vLLM server.
-    """
-    request = urllib.request.Request(
-        url,
-        data=json.dumps(payload).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
-        method="POST",
-    )
-    try:
-        with urllib.request.urlopen(request, timeout=timeout_s) as response:
-            return json.load(response)
-    except urllib.error.URLError as error:
-        raise RuntimeError(
-            "Não foi possível conectar ao servidor System One em "
-            f"{url}. Inicie o servidor com scripts/start_vllm_clef.sh ou "
-            "ajuste --url / VLLM_SYSTEMONE_URL. "
-            f"Detalhe: {error.reason}"
-        ) from None
-    except (TimeoutError, OSError) as error:
-        raise RuntimeError(
-            f"Falha ao consultar {url} em até {timeout_s:.0f}s: {error}"
-        ) from None
 
 
 def parse_answer(raw: dict[str, Any]) -> dict[str, Any]:
@@ -302,7 +273,9 @@ def _run_batch(
     batch_started = time.perf_counter()
     outcomes: list[tuple[dict[str, Any], float, str | None]]
     with Resources(
-        server_pid=config.server_pid, sample_gpu=config.sample_gpu
+        server_pid=config.server_pid,
+        sample_gpu=config.sample_gpu,
+        system_wide=True,
     ) as resources:
         prepared: list[tuple[dict[str, Any], float]] = []
         for _ in range(batch_size):
@@ -495,6 +468,7 @@ def run_cli(
     default_step: int,
     default_batch_size: int,
     description: str,
+    request_fn: RequestFunction | None = None,
 ) -> int:
     """Parse arguments, load ``.env``, run the sweep, and print the CSV path."""
     load_dotenv()
@@ -528,7 +502,11 @@ def run_cli(
             server_pid=args.server_pid,
             sample_gpu=not args.no_gpu_sample,
         )
-        csv_path = run_sweep(config)
+        csv_path = (
+            run_sweep(config, request_fn=request_fn)
+            if request_fn is not None
+            else run_sweep(config)
+        )
     except (RuntimeError, ValueError) as error:
         print(f"ERRO: {error}", file=sys.stderr)
         return 1
